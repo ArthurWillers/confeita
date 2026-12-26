@@ -4,12 +4,14 @@ use App\Enums\OrderStatus;
 use App\Enums\RaffleTicketStatus;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\RafflePrize;
 use App\Models\RaffleTicket;
 use App\Services\RecipeCostCalculator;
 use App\Support\Money;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
 {
@@ -17,13 +19,71 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
 
     public string $rankBy = 'value';
 
-    public function with(RecipeCostCalculator $calculator): array
+    /**
+     * @return array{0: \Illuminate\Support\Carbon, 1: \Illuminate\Support\Carbon, 2: string}
+     */
+    private function periodRange(): array
     {
-        [$rangeStart, $rangeEnd] = match ($this->period) {
-            'last_month' => [now()->subMonthNoOverflow()->startOfMonth(), now()->subMonthNoOverflow()->endOfMonth()],
-            'last_30_days' => [today()->subDays(29)->startOfDay(), now()->endOfDay()],
-            default => [now()->startOfMonth(), now()->endOfMonth()],
+        return match ($this->period) {
+            'last_month' => [
+                now()->subMonthNoOverflow()->startOfMonth(),
+                now()->subMonthNoOverflow()->endOfMonth(),
+                'Mês passado',
+            ],
+            'last_30_days' => [
+                today()->subDays(29)->startOfDay(),
+                now()->endOfDay(),
+                'Últimos 30 dias',
+            ],
+            default => [
+                now()->startOfMonth(),
+                now()->endOfMonth(),
+                'Este mês',
+            ],
         };
+    }
+
+    public function exportCsv(RecipeCostCalculator $calculator): StreamedResponse
+    {
+        $data = $this->buildReportData($calculator);
+        $filename = 'relatorio-confeita-'.$this->period.'-'.now('America/Sao_Paulo')->format('Y-m-d').'.csv';
+
+        return response()->streamDownload(function () use ($data): void {
+            $out = fopen('php://output', 'w');
+            if ($out === false) {
+                return;
+            }
+
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Relatório Confeita', $data['periodLabel']], ';');
+            fputcsv($out, ['Métrica', 'Valor'], ';');
+            fputcsv($out, ['Vendas em encomendas', Money::format($data['orderSalesCents'])], ';');
+            fputcsv($out, ['Vendas em rifas', Money::format($data['raffleSalesCents'])], ';');
+            fputcsv($out, ['Total em vendas', Money::format($data['totalSalesCents'])], ';');
+            fputcsv($out, ['Custo estimado das receitas', Money::format($data['estimatedCostCents'])], ';');
+            fputcsv($out, ['Custo dos prêmios de rifa', Money::format($data['rafflePrizeCostCents'])], ';');
+            fputcsv($out, ['Lucro estimado', Money::format($data['estimatedProfitCents'])], ';');
+            fputcsv($out, ['Total a receber', Money::format($data['totalReceivableCents'])], ';');
+            fputcsv($out, [], ';');
+            fputcsv($out, ['Produtos mais vendidos', 'Quantidade', 'Faturamento'], ';');
+            foreach ($data['topProducts'] as $prod) {
+                fputcsv($out, [$prod['name'], $prod['quantity_label'], Money::format($prod['total_cents'])], ';');
+            }
+            fputcsv($out, [], ';');
+            fputcsv($out, ['Quem mais compra', 'Pedidos', 'Total'], ';');
+            foreach ($data['topCustomers'] as $customer) {
+                fputcsv($out, [$customer->name, (string) $customer->valid_orders_count, Money::format((int) ($customer->valid_orders_total ?? 0))], ';');
+            }
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildReportData(RecipeCostCalculator $calculator): array
+    {
+        [$rangeStart, $rangeEnd, $periodLabel] = $this->periodRange();
 
         $validStatuses = [
             OrderStatus::Confirmed->value,
@@ -41,21 +101,40 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
         $orderSalesCents = (int) $periodOrders->sum('total_cents');
         $ordersCount = $periodOrders->count();
 
-        $raffleSalesCents = (int) RaffleTicket::query()
+        $paidTicketsQuery = RaffleTicket::query()
             ->join('raffles', 'raffles.id', '=', 'raffle_tickets.raffle_id')
             ->where('raffle_tickets.status', RaffleTicketStatus::Paid->value)
-            ->whereBetween('raffle_tickets.paid_at', [$rangeStart, $rangeEnd])
-            ->sum('raffles.ticket_price_cents');
+            ->whereBetween('raffle_tickets.paid_at', [$rangeStart, $rangeEnd]);
+
+        $raffleSalesCents = (int) (clone $paidTicketsQuery)->sum('raffles.ticket_price_cents');
+        $activeRaffleIds = (clone $paidTicketsQuery)->distinct()->pluck('raffle_tickets.raffle_id')->all();
+
+        $rafflePrizeCostCents = $activeRaffleIds !== []
+            ? (int) RafflePrize::query()->whereIn('raffle_id', $activeRaffleIds)->sum('cost_cents')
+            : 0;
 
         $totalSalesCents = $orderSalesCents + $raffleSalesCents;
 
-        // Lucro estimado a partir da ficha técnica dos produtos vendidos
+        // Lucro estimado a partir da ficha técnica dos produtos vendidos e custo dos prêmios de rifa
         $estimatedCostCents = 0;
         $ordersWithCostCents = 0;
         $productCostCache = [];
+        $productStats = [];
 
         foreach ($periodOrders as $order) {
             foreach ($order->items as $item) {
+                $key = mb_strtolower(trim($item->product_name)).'|'.$item->unit;
+                if (! isset($productStats[$key])) {
+                    $productStats[$key] = [
+                        'name' => $item->product_name,
+                        'unit' => $item->unit,
+                        'quantity' => 0.0,
+                        'total_cents' => 0,
+                    ];
+                }
+                $productStats[$key]['quantity'] += (float) $item->quantity;
+                $productStats[$key]['total_cents'] += $item->subtotal_cents;
+
                 if ($item->product_id === null || $item->product === null) {
                     continue;
                 }
@@ -73,7 +152,21 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
             }
         }
 
-        $estimatedProfitCents = ($ordersWithCostCents - $estimatedCostCents) + $raffleSalesCents;
+        usort($productStats, fn (array $a, array $b): int => $b['total_cents'] <=> $a['total_cents']);
+        $topProducts = array_map(function (array $row): array {
+            $qty = $row['quantity'];
+            $qtyFormatted = fmod($qty, 1.0) === 0.0
+                ? number_format($qty, 0, ',', '.')
+                : rtrim(rtrim(number_format($qty, 2, ',', '.'), '0'), ',');
+
+            return [
+                ...$row,
+                'quantity_label' => $qtyFormatted.' '.$row['unit'],
+            ];
+        }, array_slice($productStats, 0, 10));
+
+        $raffleNetCents = $raffleSalesCents - $rafflePrizeCostCents;
+        $estimatedProfitCents = ($ordersWithCostCents - $estimatedCostCents) + $raffleNetCents;
 
         $pendingDeposits = Order::query()
             ->with('customer')
@@ -88,6 +181,7 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
         $pendingBalances = Order::query()
             ->with('customer')
             ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Delivered->value])
+            ->whereNull('balance_paid_at')
             ->orderBy('delivery_at')
             ->get()
             ->filter(fn (Order $order): bool => $order->remainingCents() > 0 && ($order->isDepositPaid() || $order->deposit_cents === 0))
@@ -95,20 +189,27 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
 
         $pendingBalancesCents = (int) $pendingBalances->sum(fn (Order $order): int => $order->remainingCents());
 
+        $customerPeriodFilter = fn ($q) => $q
+            ->where('status', '!=', OrderStatus::Cancelled->value)
+            ->whereBetween('delivery_at', [$rangeStart, $rangeEnd]);
+
         $rankingQuery = Customer::query()
-            ->whereHas('orders', fn ($q) => $q->where('status', '!=', OrderStatus::Cancelled->value))
-            ->withCount(['orders as valid_orders_count' => fn ($q) => $q->where('status', '!=', OrderStatus::Cancelled->value)])
-            ->withSum(['orders as valid_orders_total' => fn ($q) => $q->where('status', '!=', OrderStatus::Cancelled->value)], 'total_cents');
+            ->whereHas('orders', $customerPeriodFilter)
+            ->withCount(['orders as valid_orders_count' => $customerPeriodFilter])
+            ->withSum(['orders as valid_orders_total' => $customerPeriodFilter], 'total_cents');
 
         $topCustomers = $this->rankBy === 'count'
             ? $rankingQuery->orderByDesc('valid_orders_count')->orderByDesc('valid_orders_total')->limit(10)->get()
             : $rankingQuery->orderByDesc('valid_orders_total')->orderByDesc('valid_orders_count')->limit(10)->get();
 
         return [
+            'periodLabel' => $periodLabel,
             'orderSalesCents' => $orderSalesCents,
             'raffleSalesCents' => $raffleSalesCents,
+            'rafflePrizeCostCents' => $rafflePrizeCostCents,
             'totalSalesCents' => $totalSalesCents,
             'ordersCount' => $ordersCount,
+            'ordersWithCostCents' => $ordersWithCostCents,
             'estimatedProfitCents' => $estimatedProfitCents,
             'estimatedCostCents' => $estimatedCostCents,
             'pendingDeposits' => $pendingDeposits,
@@ -116,27 +217,56 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
             'pendingBalances' => $pendingBalances,
             'pendingBalancesCents' => $pendingBalancesCents,
             'totalReceivableCents' => $pendingDepositsCents + $pendingBalancesCents,
+            'topProducts' => $topProducts,
             'topCustomers' => $topCustomers,
             'money' => Money::class,
         ];
+    }
+
+    public function with(RecipeCostCalculator $calculator): array
+    {
+        return $this->buildReportData($calculator);
     }
 };
 ?>
 
 <div class="flex flex-col gap-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold tracking-tight text-bakery-ink">Relatórios</h1>
+        <div>
+            <h1 class="text-2xl font-bold tracking-tight text-bakery-ink">Relatórios</h1>
+            <p class="text-xs font-medium text-bakery-muted">Período: {{ $periodLabel }}</p>
+        </div>
 
-        <div class="flex rounded-xl border border-bakery-border bg-bakery-surface p-1">
-            @foreach (['this_month' => 'Este mês', 'last_month' => 'Mês passado', 'last_30_days' => '30 dias'] as $key => $label)
-                <button
-                    type="button"
-                    wire:click="$set('period', '{{ $key }}')"
-                    class="min-h-[38px] rounded-lg px-3 text-xs font-semibold transition {{ $period === $key ? 'bg-bakery-ink text-white' : 'text-bakery-muted hover:text-bakery-ink' }}"
-                >
-                    {{ $label }}
-                </button>
-            @endforeach
+        <div class="flex flex-wrap items-center gap-2 print:hidden">
+            <div class="flex rounded-xl border border-bakery-border bg-bakery-surface p-1">
+                @foreach (['this_month' => 'Este mês', 'last_month' => 'Mês passado', 'last_30_days' => '30 dias'] as $key => $label)
+                    <button
+                        type="button"
+                        wire:click="$set('period', '{{ $key }}')"
+                        class="min-h-[38px] rounded-lg px-3 text-xs font-semibold transition {{ $period === $key ? 'bg-bakery-ink text-white' : 'text-bakery-muted hover:text-bakery-ink' }}"
+                    >
+                        {{ $label }}
+                    </button>
+                @endforeach
+            </div>
+
+            <button
+                type="button"
+                wire:click="exportCsv"
+                class="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-bakery-border bg-bakery-surface px-3.5 text-xs font-semibold text-bakery-ink hover:bg-bakery-surface-muted"
+            >
+                <flux:icon.document-arrow-down variant="solid" class="size-4 text-bakery-accent" />
+                Exportar CSV
+            </button>
+
+            <button
+                type="button"
+                onclick="window.print()"
+                class="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-bakery-border bg-bakery-surface px-3.5 text-xs font-semibold text-bakery-ink hover:bg-bakery-surface-muted"
+            >
+                <flux:icon.printer variant="solid" class="size-4 text-bakery-muted" />
+                Imprimir
+            </button>
         </div>
     </div>
 
@@ -153,15 +283,15 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
         </div>
 
         <div class="p-5">
-            <p class="text-xs font-semibold text-bakery-muted">Lucro estimado</p>
+            <p class="text-xs font-semibold text-bakery-muted">Lucro estimado (ficha técnica)</p>
             <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap {{ $estimatedProfitCents >= 0 ? 'text-bakery-success' : 'text-bakery-danger' }}">
                 {{ $money::format($estimatedProfitCents) }}
             </p>
             <p class="mt-1 text-xs text-bakery-muted tabular-nums">
-                @if ($estimatedCostCents > 0)
-                    Custo das receitas: {{ $money::format($estimatedCostCents) }}
+                @if ($estimatedCostCents > 0 || $rafflePrizeCostCents > 0)
+                    Receitas: {{ $money::format($ordersWithCostCents) }} − {{ $money::format($estimatedCostCents) }} de custo@if ($raffleSalesCents > 0) · Rifas: {{ $money::format($raffleSalesCents) }} − {{ $money::format($rafflePrizeCostCents) }} de prêmios@endif
                 @else
-                    Baseado nas fichas técnicas cadastradas
+                    Calculado pelas fichas técnicas cadastradas e rifas do período
                 @endif
             </p>
         </div>
@@ -231,53 +361,82 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
         </section>
     </div>
 
-    <section class="flex flex-col gap-3 rounded-xl border border-bakery-border bg-bakery-surface p-5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-base font-bold text-bakery-ink">Quem mais compra</h2>
-            <div class="flex gap-1 rounded-lg bg-bakery-surface-muted p-1">
-                <button
-                    type="button"
-                    wire:click="$set('rankBy', 'value')"
-                    class="rounded-md px-3 py-1.5 text-xs font-bold {{ $rankBy === 'value' ? 'bg-bakery-surface text-bakery-ink shadow-xs' : 'text-bakery-muted' }}"
-                >
-                    Por valor
-                </button>
-                <button
-                    type="button"
-                    wire:click="$set('rankBy', 'count')"
-                    class="rounded-md px-3 py-1.5 text-xs font-bold {{ $rankBy === 'count' ? 'bg-bakery-surface text-bakery-ink shadow-xs' : 'text-bakery-muted' }}"
-                >
-                    Por pedidos
-                </button>
-            </div>
-        </div>
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section class="flex flex-col gap-3 rounded-xl border border-bakery-border bg-bakery-surface p-5">
+            <h2 class="text-base font-bold text-bakery-ink">Produtos mais vendidos ({{ $periodLabel }})</h2>
 
-        @if ($topCustomers->isEmpty())
-            <p class="text-sm text-bakery-muted">Ainda não há encomendas para montar o ranking.</p>
-        @else
-            <div class="divide-y divide-bakery-border">
-                @foreach ($topCustomers as $index => $customer)
-                    <a
-                        wire:key="rank-cust-{{ $customer->id }}"
-                        href="{{ route('customers.show', $customer) }}"
-                        wire:navigate
-                        class="flex min-h-[54px] items-center justify-between gap-3 py-2.5 transition hover:opacity-80"
-                    >
-                        <div class="flex min-w-0 items-center gap-3">
-                            <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-bakery-bg text-sm font-bold tabular-nums text-bakery-muted">
-                                {{ $index + 1 }}
-                            </span>
-                            <div class="min-w-0">
-                                <p class="truncate text-base font-semibold text-bakery-ink">{{ $customer->name }}</p>
-                                <p class="text-xs text-bakery-muted tabular-nums">{{ $customer->valid_orders_count }} {{ $customer->valid_orders_count === 1 ? 'pedido' : 'pedidos' }}</p>
+            @if ($topProducts === [])
+                <p class="text-sm text-bakery-muted">Nenhum produto vendido neste período.</p>
+            @else
+                <div class="divide-y divide-bakery-border">
+                    @foreach ($topProducts as $idx => $prod)
+                        <div wire:key="rank-prod-{{ $idx }}" class="flex min-h-[54px] items-center justify-between gap-3 py-2.5">
+                            <div class="flex min-w-0 items-center gap-3">
+                                <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-bakery-bg text-sm font-bold tabular-nums text-bakery-muted">
+                                    {{ $idx + 1 }}
+                                </span>
+                                <div class="min-w-0">
+                                    <p class="truncate text-base font-semibold text-bakery-ink">{{ $prod['name'] }}</p>
+                                    <p class="text-xs text-bakery-muted tabular-nums">{{ $prod['quantity_label'] }}</p>
+                                </div>
                             </div>
+                            <span class="shrink-0 text-base font-bold tabular-nums text-bakery-ink">
+                                {{ $money::format($prod['total_cents']) }}
+                            </span>
                         </div>
-                        <span class="shrink-0 text-base font-bold tabular-nums text-bakery-accent">
-                            {{ $money::format((int) ($customer->valid_orders_total ?? 0)) }}
-                        </span>
-                    </a>
-                @endforeach
+                    @endforeach
+                </div>
+            @endif
+        </section>
+
+        <section class="flex flex-col gap-3 rounded-xl border border-bakery-border bg-bakery-surface p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-base font-bold text-bakery-ink">Quem mais compra ({{ $periodLabel }})</h2>
+                <div class="flex gap-1 rounded-lg bg-bakery-surface-muted p-1 print:hidden">
+                    <button
+                        type="button"
+                        wire:click="$set('rankBy', 'value')"
+                        class="rounded-md px-3 py-1.5 text-xs font-bold {{ $rankBy === 'value' ? 'bg-bakery-surface text-bakery-ink shadow-xs' : 'text-bakery-muted' }}"
+                    >
+                        Por valor
+                    </button>
+                    <button
+                        type="button"
+                        wire:click="$set('rankBy', 'count')"
+                        class="rounded-md px-3 py-1.5 text-xs font-bold {{ $rankBy === 'count' ? 'bg-bakery-surface text-bakery-ink shadow-xs' : 'text-bakery-muted' }}"
+                    >
+                        Por pedidos
+                    </button>
+                </div>
             </div>
-        @endif
-    </section>
+
+            @if ($topCustomers->isEmpty())
+                <p class="text-sm text-bakery-muted">Ainda não há encomendas neste período para montar o ranking.</p>
+            @else
+                <div class="divide-y divide-bakery-border">
+                    @foreach ($topCustomers as $index => $customer)
+                        <a
+                            wire:key="rank-cust-{{ $customer->id }}"
+                            href="{{ route('customers.show', $customer) }}"
+                            wire:navigate
+                            class="flex min-h-[54px] items-center justify-between gap-3 py-2.5 transition hover:opacity-80"
+                        >
+                            <div class="flex min-w-0 items-center gap-3">
+                                <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-bakery-bg text-sm font-bold tabular-nums text-bakery-muted">
+                                    {{ $index + 1 }}
+                                </span>
+                                <div class="min-w-0">
+                                    <p class="truncate text-base font-semibold text-bakery-ink">{{ $customer->name }}</p>
+                                    <p class="text-xs text-bakery-muted tabular-nums">{{ $customer->valid_orders_count }} {{ $customer->valid_orders_count === 1 ? 'pedido' : 'pedidos' }}</p>
+                                </div>
+                            </div>
+                            <span class="shrink-0 text-base font-bold tabular-nums text-bakery-accent">
+                                {{ $money::format((int) ($customer->valid_orders_total ?? 0)) }}
+                            </span>
+                        </a>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+    </div>
 </div>

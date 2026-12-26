@@ -142,18 +142,30 @@ test('reports include raffle revenue, remaining balance, estimated profit from r
     ]);
 
     $raffleService = new RaffleService;
-    $raffle = $raffleService->createRaffle('Rifa Relatório', 1000, 10, today()->addWeek()->toDateString());
-    $raffleService->reserveTickets($raffle, [1, 2, 3], 'Carlos', '11999990000', markPaid: true); // R$ 30,00
+    $raffle = $raffleService->createRaffle(
+        title: 'Rifa Relatório',
+        ticketPriceCents: 1000,
+        totalNumbers: 10,
+        drawDate: today()->addWeek()->toDateString(),
+        prizes: [['description' => 'Pix R$ 10', 'cost_cents' => 1000]],
+    );
+    $raffleService->reserveTickets($raffle, [1, 2, 3], 'Carlos', '11999990000', markPaid: true); // R$ 30,00 - R$ 10,00 prêmio = R$ 20,00
 
     // Total sales = 40,00 + 30,00 = R$ 70,00
-    // Estimated profit = 24,00 + 30,00 = R$ 54,00
+    // Estimated profit = 24,00 + (30,00 - 10,00) = R$ 44,00
     // Remaining receivable = R$ 25,00
     Livewire::test('pages::reports.index')
         ->assertSeeText('R$ 70,00')
-        ->assertSeeText('R$ 54,00')
+        ->assertSeeText('R$ 44,00')
         ->assertSeeText('R$ 25,00')
+        ->assertSeeText('Bolo de pote')
+        ->assertSeeText('Pedro Cliente')
         ->set('period', 'last_month')
-        ->assertSeeText('R$ 0,00');
+        ->assertSeeText('R$ 0,00')
+        ->assertSeeText('Ainda não há encomendas neste período para montar o ranking.')
+        ->assertDontSeeText('Bolo de pote')
+        ->call('exportCsv')
+        ->assertFileDownloaded();
 });
 
 test('bakery settings can be updated', function () {
