@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\RaffleStatus;
 use App\Enums\RaffleTicketStatus;
+use App\Models\Product;
 use App\Models\Raffle;
 use App\Models\RafflePrize;
 use App\Models\RaffleTicket;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 class RaffleService
 {
     /**
-     * @param  array<int, string>  $prizes
+     * @param  array<int, string|array{description?: string, product_id?: ?int, prize_type?: string, quantity?: float|int, cost_cents?: int, sale_value_cents?: int}>  $prizes
      */
     public function createRaffle(
         string $title,
@@ -35,20 +36,80 @@ class RaffleService
                 'is_demo' => $isDemo,
             ]);
 
-            $cleanPrizes = array_values(array_filter(
-                array_map(fn (string $item): string => trim($item), $prizes),
-                fn (string $item): bool => $item !== '',
-            ));
+            $calculator = app(RecipeCostCalculator::class);
+            $normalizedPrizes = [];
 
-            if ($cleanPrizes === []) {
-                $cleanPrizes = [trim($title)];
+            foreach ($prizes as $item) {
+                if (is_string($item)) {
+                    $desc = trim($item);
+                    if ($desc === '') {
+                        continue;
+                    }
+                    $normalizedPrizes[] = [
+                        'product_id' => null,
+                        'prize_type' => 'custom',
+                        'description' => $desc,
+                        'quantity' => 1.0,
+                        'cost_cents' => 0,
+                        'sale_value_cents' => 0,
+                    ];
+
+                    continue;
+                }
+
+                $productId = isset($item['product_id']) && (int) $item['product_id'] > 0 ? (int) $item['product_id'] : null;
+                $quantity = max(0.01, (float) ($item['quantity'] ?? 1));
+                $desc = trim((string) ($item['description'] ?? ''));
+                $costCents = max(0, (int) ($item['cost_cents'] ?? 0));
+                $saleValueCents = max(0, (int) ($item['sale_value_cents'] ?? 0));
+                $prizeType = (string) ($item['prize_type'] ?? ($productId !== null ? 'product' : 'custom'));
+
+                if ($productId !== null) {
+                    $product = Product::query()->with('ingredients.ingredient')->find($productId);
+                    if ($product !== null) {
+                        if ($desc === '') {
+                            $desc = $product->name;
+                        }
+                        if ($costCents === 0) {
+                            $unitCost = $calculator->calculate($product)['unit_cost_cents'];
+                            $costCents = (int) round($unitCost * $quantity);
+                        }
+                        if ($saleValueCents === 0) {
+                            $saleValueCents = (int) round($product->price_cents * $quantity);
+                        }
+                    }
+                }
+
+                if ($desc === '') {
+                    continue;
+                }
+
+                $normalizedPrizes[] = [
+                    'product_id' => $productId,
+                    'prize_type' => $prizeType,
+                    'description' => $desc,
+                    'quantity' => $quantity,
+                    'cost_cents' => $costCents,
+                    'sale_value_cents' => $saleValueCents,
+                ];
             }
 
-            foreach ($cleanPrizes as $idx => $description) {
+            if ($normalizedPrizes === []) {
+                $normalizedPrizes[] = [
+                    'product_id' => null,
+                    'prize_type' => 'custom',
+                    'description' => trim($title),
+                    'quantity' => 1.0,
+                    'cost_cents' => 0,
+                    'sale_value_cents' => 0,
+                ];
+            }
+
+            foreach ($normalizedPrizes as $idx => $prizeData) {
                 RafflePrize::query()->create([
                     'raffle_id' => $raffle->id,
                     'position' => $idx + 1,
-                    'description' => $description,
+                    ...$prizeData,
                 ]);
             }
 

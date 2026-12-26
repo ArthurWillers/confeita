@@ -4,9 +4,11 @@ use App\Enums\RaffleTicketStatus;
 use App\Models\BakerySetting;
 use App\Models\Customer;
 use App\Models\Raffle;
+use App\Models\RafflePrize;
 use App\Models\RaffleTicket;
 use App\Services\PixPayload;
 use App\Services\RaffleService;
+use App\Services\RecipeCostCalculator;
 use App\Services\WhatsAppMessageBuilder;
 use App\Support\Money;
 use App\Support\Phone;
@@ -38,6 +40,16 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
     public bool $showDrawModal = false;
 
     public bool $includeReservedInDraw = false;
+
+    public bool $showEditPrizeModal = false;
+
+    public ?int $editingPrizeId = null;
+
+    public string $editPrizeDescription = '';
+
+    public string $editPrizeQuantity = '1';
+
+    public string $editPrizeCost = '';
 
     public string $actionError = '';
 
@@ -217,6 +229,69 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
         session()->flash('status', "Sorteado! Ganhador: número {$winner->formattedNumber()} ({$winner->buyer_name}).");
     }
 
+    public function startEditPrize(int $prizeId): void
+    {
+        $prize = $this->raffle->prizes()->with('product.ingredients.ingredient')->find($prizeId);
+        if ($prize === null) {
+            return;
+        }
+
+        $this->editingPrizeId = $prize->id;
+        $this->editPrizeDescription = $prize->description;
+        $this->editPrizeQuantity = fmod($prize->quantity, 1.0) === 0.0
+            ? (string) (int) $prize->quantity
+            : str_replace('.', ',', (string) $prize->quantity);
+        $this->editPrizeCost = Money::toInput($prize->cost_cents);
+        $this->showEditPrizeModal = true;
+    }
+
+    public function updatedEditPrizeQuantity(): void
+    {
+        if ($this->editingPrizeId === null) {
+            return;
+        }
+
+        $prize = $this->raffle->prizes()->with('product.ingredients.ingredient')->find($this->editingPrizeId);
+        if ($prize?->product === null) {
+            return;
+        }
+
+        $qty = max(0.01, (float) str_replace(',', '.', trim($this->editPrizeQuantity ?: '1')));
+        $unitCost = app(RecipeCostCalculator::class)->calculate($prize->product)['unit_cost_cents'];
+        $this->editPrizeCost = Money::toInput((int) round($unitCost * $qty));
+    }
+
+    public function savePrizeEdit(): void
+    {
+        $this->validate([
+            'editPrizeDescription' => ['required', 'string', 'max:120'],
+            'editPrizeQuantity' => ['required', 'string'],
+            'editPrizeCost' => ['nullable', 'string'],
+        ]);
+
+        $prize = $this->editingPrizeId ? $this->raffle->prizes()->with('product')->find($this->editingPrizeId) : null;
+        if ($prize === null) {
+            return;
+        }
+
+        $qty = max(0.01, (float) str_replace(',', '.', trim($this->editPrizeQuantity ?: '1')));
+        $costCents = max(0, Money::parseToCents($this->editPrizeCost));
+        $saleValueCents = $prize->product !== null
+            ? (int) round($prize->product->price_cents * $qty)
+            : $prize->sale_value_cents;
+
+        $prize->update([
+            'description' => trim($this->editPrizeDescription),
+            'quantity' => $qty,
+            'cost_cents' => $costCents,
+            'sale_value_cents' => $saleValueCents,
+        ]);
+
+        $this->reset(['showEditPrizeModal', 'editingPrizeId', 'editPrizeDescription', 'editPrizeQuantity', 'editPrizeCost']);
+        $this->raffle->refresh();
+        session()->flash('status', 'Prêmio atualizado!');
+    }
+
     public function with(PixPayload $pix, WhatsAppMessageBuilder $wa): array
     {
         $tickets = $this->raffle->tickets()->get();
@@ -288,7 +363,9 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             )
             : '';
 
-        $prizes = $this->raffle->prizes()->get();
+        $prizes = $this->raffle->prizes()->with('product')->get();
+        $prizeCostCents = (int) $prizes->sum('cost_cents');
+        $raffleProfitCents = $collectedCents - $prizeCostCents;
         $winnerNumbers = $prizes->pluck('winner_number')->filter()->map(fn ($n): int => (int) $n)->all();
         if ($winnerNumbers === [] && $this->raffle->winner_number !== null) {
             $winnerNumbers = [$this->raffle->winner_number];
@@ -320,6 +397,8 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             'soldCount' => $soldCount,
             'collectedCents' => $collectedCents,
             'pendingCents' => $pendingCents,
+            'prizeCostCents' => $prizeCostCents,
+            'raffleProfitCents' => $raffleProfitCents,
             'activeTicket' => $activeTicket,
             'buyerNumbers' => $buyerNumbers,
             'buyerUnpaidCount' => $buyerUnpaidCount,
@@ -362,14 +441,53 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             {{ $money::format($raffle->ticket_price_cents) }} por número · Sorteio em {{ $raffle->draw_date->format('d/m/Y') }}
         </p>
 
-        @if ($prizes->count() > 1 && ! $raffle->isDrawn())
+        @if ($prizes->isNotEmpty())
             <div class="mt-3 rounded-xl bg-bakery-bg p-3.5 text-sm">
-                <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">Prêmios</p>
-                <ol class="mt-1.5 flex flex-col gap-1 text-bakery-ink">
+                <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">
+                    {{ $prizes->count() === 1 ? 'Prêmio' : 'Prêmios' }}
+                </p>
+                <ol class="mt-1.5 flex flex-col gap-2 text-bakery-ink">
                     @foreach ($prizes as $prize)
-                        <li><strong class="tabular-nums">{{ $prize->position }}º:</strong> {{ $prize->description }}</li>
+                        <li wire:key="prize-row-{{ $prize->id }}" class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="min-w-0 flex-1">
+                                <span class="font-bold tabular-nums">{{ $prize->position }}º:</span>
+                                <span>{{ $prize->description }}</span>
+                                @if ($prize->product !== null && $prize->quantity != 1.0)
+                                    <span class="text-xs text-bakery-muted tabular-nums">({{ str_replace('.', ',', rtrim(rtrim(number_format($prize->quantity, 2, '.', ''), '0'), '.')) }} {{ $prize->product->unit->shortLabel() }})</span>
+                                @endif
+                                @if ($prize->cost_cents > 0 || $prize->sale_value_cents > 0)
+                                    <span class="block text-xs text-bakery-muted tabular-nums">
+                                        Custo: {{ $money::format($prize->cost_cents) }}@if ($prize->sale_value_cents > 0) · Preço normal: {{ $money::format($prize->sale_value_cents) }}@endif
+                                    </span>
+                                @endif
+                            </div>
+                            <button
+                                type="button"
+                                wire:click="startEditPrize({{ $prize->id }})"
+                                class="inline-flex min-h-[36px] items-center rounded-lg border border-bakery-border bg-bakery-surface px-2.5 text-xs font-semibold text-bakery-ink hover:bg-bakery-surface-muted"
+                            >
+                                Editar prêmio
+                            </button>
+                        </li>
                     @endforeach
                 </ol>
+            </div>
+        @endif
+
+        @if ($prizeCostCents > 0)
+            <div class="mt-3 grid grid-cols-3 divide-x divide-bakery-border rounded-xl border border-bakery-border bg-bakery-bg text-sm">
+                <div class="px-3 py-2.5">
+                    <p class="text-xs text-bakery-muted">Arrecadado</p>
+                    <p class="mt-0.5 font-bold tabular-nums text-bakery-success">{{ $money::format($collectedCents) }}</p>
+                </div>
+                <div class="px-3 py-2.5">
+                    <p class="text-xs text-bakery-muted">Gasto prêmios</p>
+                    <p class="mt-0.5 font-bold tabular-nums text-bakery-ink">{{ $money::format($prizeCostCents) }}</p>
+                </div>
+                <div class="px-3 py-2.5">
+                    <p class="text-xs text-bakery-muted">Sobra</p>
+                    <p class="mt-0.5 font-bold tabular-nums {{ $raffleProfitCents >= 0 ? 'text-bakery-success' : 'text-bakery-danger' }}">{{ $money::format($raffleProfitCents) }}</p>
+                </div>
             </div>
         @endif
 
@@ -644,5 +762,26 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                 </flux:button>
             </div>
         </div>
+    </flux:modal>
+
+    <flux:modal wire:model="showEditPrizeModal" class="w-full max-w-md">
+        <form wire:submit="savePrizeEdit" class="flex flex-col gap-4">
+            <h2 class="text-xl font-bold text-bakery-ink">Editar prêmio</h2>
+            <p class="text-xs text-bakery-muted">Ajuste o peso/quantidade real ou o custo sem precisar refazer a rifa.</p>
+
+            <flux:input wire:model="editPrizeDescription" label="Descrição do prêmio" required />
+
+            <div class="grid grid-cols-2 gap-3">
+                <flux:input wire:model.live.debounce.250ms="editPrizeQuantity" label="Qtd. / peso real" inputmode="decimal" />
+                <x-money-input wire:model="editPrizeCost" label="Custo do prêmio (R$)" />
+            </div>
+
+            <div class="flex gap-3">
+                <flux:button type="button" wire:click="$set('showEditPrizeModal', false)" class="flex-1">Cancelar</flux:button>
+                <flux:button type="submit" variant="primary" class="flex-1 !bg-bakery-accent !text-white font-semibold">
+                    Salvar prêmio
+                </flux:button>
+            </div>
+        </form>
     </flux:modal>
 </div>

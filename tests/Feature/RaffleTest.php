@@ -3,6 +3,7 @@
 use App\Enums\RaffleStatus;
 use App\Enums\RaffleTicketStatus;
 use App\Models\BakerySetting;
+use App\Models\Product;
 use App\Models\User;
 use App\Services\RaffleService;
 use App\Services\WhatsAppMessageBuilder;
@@ -196,4 +197,52 @@ test('reserving with name only opens billing modal immediately and warns when dr
         ->assertSeeText('Copiar mensagem de cobrança')
         ->set('showDrawModal', true)
         ->assertSeeText('Você está sorteando antes da data combinada.');
+});
+
+test('raffle prize linked to product pulls recipe cost, shows profit vs collected, and can be edited later', function () {
+    $product = Product::factory()->create([
+        'name' => 'Torta de morango',
+        'price_cents' => 9500,
+        'unit' => 'kg',
+        'packaging_cost_cents' => 500,
+        'energy_cost_cents' => 0,
+        'yield_quantity' => 1,
+    ]);
+    $product->ingredients()->create([
+        'name' => 'Ingredientes torta',
+        'quantity_label' => '1 kg',
+        'cost_cents' => 3500, // unit cost = 4000 (R$ 40,00 / kg)
+    ]);
+
+    $service = new RaffleService;
+    $raffle = $service->createRaffle(
+        title: 'Rifa da Torta',
+        ticketPriceCents: 1000,
+        totalNumbers: 10,
+        drawDate: today()->addWeek()->toDateString(),
+        prizes: [
+            ['product_id' => $product->id, 'quantity' => 1],
+        ],
+    );
+
+    $prize = $raffle->prizes()->firstOrFail();
+    expect($prize->description)->toBe('Torta de morango')
+        ->and($prize->cost_cents)->toBe(4000)
+        ->and($prize->sale_value_cents)->toBe(9500);
+
+    $service->reserveTickets($raffle, [1, 2, 3, 4, 5, 6], 'Maria', '11988887777', markPaid: true); // R$ 60,00 arrecadado
+
+    // Arrecadado R$ 60,00 - Gasto prêmios R$ 40,00 = Sobra R$ 20,00
+    Livewire::test('pages::raffles.show', ['raffle' => $raffle])
+        ->assertSeeText('Gasto prêmios')
+        ->assertSeeText('R$ 40,00')
+        ->assertSeeText('R$ 20,00')
+        ->call('startEditPrize', $prize->id)
+        ->set('editPrizeQuantity', '1,25') // 1,25 kg -> custo R$ 50,00 -> sobra R$ 10,00
+        ->assertSet('editPrizeCost', '50,00')
+        ->call('savePrizeEdit')
+        ->assertSeeText('R$ 50,00')
+        ->assertSeeText('R$ 10,00');
+
+    expect($prize->fresh()->cost_cents)->toBe(5000);
 });

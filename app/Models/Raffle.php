@@ -84,4 +84,13 @@ class Raffle extends Model
     {
         return $this->status === RaffleStatus::Drawn;
     }
+
+    public function totalPrizeCostCents(): int
+    {
+        if ($this->relationLoaded('prizes')) {
+            return (int) $this->prizes->sum('cost_cents');
+        }
+
+        return (int) $this->prizes()->sum('cost_cents');
+    }
 }

@@ -1,8 +1,10 @@
 <?php
 
 use App\Enums\RaffleTicketStatus;
+use App\Models\Product;
 use App\Models\Raffle;
 use App\Services\RaffleService;
+use App\Services\RecipeCostCalculator;
 use App\Support\Money;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -20,19 +22,34 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
 
     public string $draw_date = '';
 
-    /** @var array<int, string> */
-    public array $prizes = [''];
+    /** @var array<int, array{product_id: string, description: string, quantity: string, cost: string, sale_value: string}> */
+    public array $prizes = [];
 
     public bool $allow_repeat_winners = false;
 
     public function mount(): void
     {
         $this->draw_date = today()->addWeek()->format('Y-m-d');
+        $this->prizes = [$this->emptyPrizeRow()];
+    }
+
+    /**
+     * @return array{product_id: string, description: string, quantity: string, cost: string, sale_value: string}
+     */
+    private function emptyPrizeRow(): array
+    {
+        return [
+            'product_id' => '',
+            'description' => '',
+            'quantity' => '1',
+            'cost' => '',
+            'sale_value' => '',
+        ];
     }
 
     public function addPrize(): void
     {
-        $this->prizes[] = '';
+        $this->prizes[] = $this->emptyPrizeRow();
     }
 
     public function removePrize(int $index): void
@@ -43,6 +60,37 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
 
         unset($this->prizes[$index]);
         $this->prizes = array_values($this->prizes);
+    }
+
+    public function updatedPrizes(mixed $value, ?string $key = null): void
+    {
+        if ($key === null) {
+            return;
+        }
+
+        $parts = explode('.', $key);
+        $index = (int) $parts[0];
+        $field = $parts[1] ?? '';
+
+        if (! isset($this->prizes[$index])) {
+            return;
+        }
+
+        $productId = (int) ($this->prizes[$index]['product_id'] ?? 0);
+        if ($productId > 0 && in_array($field, ['product_id', 'quantity'], true)) {
+            $product = Product::query()->with('ingredients.ingredient')->find($productId);
+            if ($product !== null) {
+                $qty = max(0.01, (float) str_replace(',', '.', trim($this->prizes[$index]['quantity'] ?: '1')));
+                $unitCost = app(RecipeCostCalculator::class)->calculate($product)['unit_cost_cents'];
+                if ($field === 'product_id') {
+                    $this->prizes[$index]['description'] = $product->name;
+                    $this->prizes[$index]['quantity'] = '1';
+                    $qty = 1.0;
+                }
+                $this->prizes[$index]['cost'] = Money::toInput((int) round($unitCost * $qty));
+                $this->prizes[$index]['sale_value'] = Money::toInput((int) round($product->price_cents * $qty));
+            }
+        }
     }
 
     public function createRaffle(RaffleService $service): void
@@ -59,17 +107,34 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
 
         $priceCents = Money::parseToCents($this->ticket_price);
 
+        $structuredPrizes = [];
+        foreach ($this->prizes as $row) {
+            $productId = (int) ($row['product_id'] ?? 0);
+            $desc = trim((string) ($row['description'] ?? ''));
+            if ($desc === '' && $productId === 0) {
+                continue;
+            }
+            $structuredPrizes[] = [
+                'product_id' => $productId > 0 ? $productId : null,
+                'prize_type' => $productId > 0 ? 'product' : 'cash',
+                'description' => $desc,
+                'quantity' => max(0.01, (float) str_replace(',', '.', trim((string) ($row['quantity'] ?? '1')) ?: '1')),
+                'cost_cents' => max(0, Money::parseToCents($row['cost'] ?? '0')),
+                'sale_value_cents' => max(0, Money::parseToCents($row['sale_value'] ?? '0')),
+            ];
+        }
+
         $raffle = $service->createRaffle(
             title: $this->title,
             ticketPriceCents: $priceCents,
             totalNumbers: $this->total_numbers,
             drawDate: $this->draw_date,
-            prizes: $this->prizes,
+            prizes: $structuredPrizes,
             allowRepeatWinners: $this->allow_repeat_winners,
         );
 
         $this->reset(['showCreateModal', 'title', 'allow_repeat_winners']);
-        $this->prizes = [''];
+        $this->prizes = [$this->emptyPrizeRow()];
         session()->flash('status', 'Rifa criada com sucesso!');
 
         $this->redirectRoute('raffles.show', ['raffle' => $raffle->id], navigate: true);
@@ -78,6 +143,7 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
     public function with(): array
     {
         $raffles = Raffle::query()
+            ->with('prizes')
             ->withCount([
                 'tickets as paid_count' => fn ($q) => $q->where('status', RaffleTicketStatus::Paid->value),
                 'tickets as reserved_count' => fn ($q) => $q->where('status', RaffleTicketStatus::Reserved->value),
@@ -85,8 +151,14 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
             ->latest()
             ->get();
 
+        $productOptions = ['' => 'Prêmio livre / dinheiro (Pix)'];
+        foreach (Product::query()->where('is_active', true)->orderBy('name')->get() as $product) {
+            $productOptions[(string) $product->id] = $product->name.' ('.Money::format($product->price_cents).' / '.$product->unit->shortLabel().')';
+        }
+
         return [
             'raffles' => $raffles,
+            'productOptions' => $productOptions,
             'money' => Money::class,
         ];
     }
@@ -108,7 +180,7 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
             wire:click="$set('showCreateModal', true)"
             class="shrink-0 !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark font-semibold"
         >
-            Nova
+            Nova rifa
         </flux:button>
     </div>
 
@@ -118,12 +190,12 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
                 <flux:icon.ticket variant="solid" class="size-6" />
             </div>
             <p class="text-base font-bold text-bakery-ink">Nenhuma rifa criada ainda</p>
-            <p class="mt-1 text-sm text-bakery-muted">Toque em Nova para começar uma rifa ou Pix premiado.</p>
+            <p class="mt-1 text-sm text-bakery-muted">Toque em Nova rifa para começar uma rifa ou Pix premiado.</p>
         </div>
     @else
-        <div class="flex flex-col gap-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
             @foreach ($raffles as $raffle)
-                @php($sold = $raffle->paid_count + $raffle->reserved_count)
+                @php($freeCount = max(0, $raffle->total_numbers - $raffle->paid_count - $raffle->reserved_count))
                 <a
                     wire:key="raffle-{{ $raffle->id }}"
                     href="{{ route('raffles.show', $raffle) }}"
@@ -149,10 +221,10 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
                     @else
                         <div class="flex flex-col gap-1.5">
                             <div class="h-2.5 overflow-hidden rounded-full bg-bakery-surface-muted">
-                                <div class="h-full rounded-full bg-bakery-accent" style="width: {{ min(100, (int) round(($sold / max(1, $raffle->total_numbers)) * 100)) }}%"></div>
+                                <div class="h-full rounded-full bg-bakery-success" style="width: {{ min(100, (int) round(($raffle->paid_count / max(1, $raffle->total_numbers)) * 100)) }}%"></div>
                             </div>
                             <p class="text-xs font-semibold text-bakery-muted tabular-nums">
-                                {{ $sold }}/{{ $raffle->total_numbers }} vendidos · {{ $raffle->paid_count }} pagos
+                                {{ $raffle->paid_count }} pagos · {{ $raffle->reserved_count }} reservados · {{ $freeCount }} livres
                             </p>
                         </div>
                     @endif
@@ -161,12 +233,12 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
         </div>
     @endif
 
-    <flux:modal wire:model="showCreateModal" class="w-full max-w-md">
+    <flux:modal wire:model="showCreateModal" class="w-full max-w-lg">
         <form wire:submit="createRaffle" class="flex flex-col gap-4">
             <h2 class="text-xl font-bold text-bakery-ink">Nova rifa / Pix premiado</h2>
             <flux:input wire:model="title" label="Título da rifa" placeholder="Ex: Rifa de Páscoa" required />
 
-            <div class="flex flex-col gap-2.5">
+            <div class="flex flex-col gap-3">
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-semibold text-bakery-ink">Prêmios (em ordem de sorteio)</span>
                     <flux:button type="button" size="sm" wire:click="addPrize" icon="plus" icon:variant="solid">
@@ -174,24 +246,51 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
                     </flux:button>
                 </div>
                 @foreach ($prizes as $idx => $prize)
-                    <div wire:key="prize-{{ $idx }}" class="flex items-center gap-2">
-                        <div class="flex-1">
-                            <flux:input
-                                wire:model="prizes.{{ $idx }}"
-                                placeholder="{{ ($idx + 1) }}º prêmio (ex: Bolo 2kg ou Pix de R$ 200)"
-                                aria-label="{{ ($idx + 1) }}º prêmio"
+                    <div wire:key="prize-{{ $idx }}" class="flex flex-col gap-2.5 rounded-xl border border-bakery-border bg-bakery-bg p-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold uppercase tracking-wide text-bakery-muted">{{ ($idx + 1) }}º prêmio</span>
+                            @if (count($prizes) > 1)
+                                <button
+                                    type="button"
+                                    wire:click="removePrize({{ $idx }})"
+                                    aria-label="Remover {{ ($idx + 1) }}º prêmio"
+                                    class="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs font-semibold text-bakery-danger hover:bg-bakery-danger-soft"
+                                >
+                                    <flux:icon.trash variant="solid" class="size-4" />
+                                    Remover
+                                </button>
+                            @endif
+                        </div>
+
+                        @if (count($productOptions) > 1)
+                            <x-select
+                                wire:model.live="prizes.{{ $idx }}.product_id"
+                                label="Produto cadastrado (ou livre / Pix)"
+                                :options="$productOptions"
+                                searchable
+                            />
+                        @endif
+
+                        <flux:input
+                            wire:model="prizes.{{ $idx }}.description"
+                            label="Descrição do prêmio"
+                            placeholder="Ex: Torta de morango 2kg ou Pix de R$ 200"
+                        />
+
+                        <div class="grid grid-cols-2 gap-2.5">
+                            @if ((int) ($prize['product_id'] ?? 0) > 0)
+                                <flux:input
+                                    wire:model.live.debounce.250ms="prizes.{{ $idx }}.quantity"
+                                    label="Qtd. / peso"
+                                    placeholder="1"
+                                    inputmode="decimal"
+                                />
+                            @endif
+                            <x-money-input
+                                wire:model="prizes.{{ $idx }}.cost"
+                                label="{{ (int) ($prize['product_id'] ?? 0) > 0 ? 'Custo da receita (R$)' : 'Valor / custo do prêmio (R$)' }}"
                             />
                         </div>
-                        @if (count($prizes) > 1)
-                            <button
-                                type="button"
-                                wire:click="removePrize({{ $idx }})"
-                                aria-label="Remover {{ ($idx + 1) }}º prêmio"
-                                class="flex size-12 shrink-0 items-center justify-center rounded-xl text-bakery-danger hover:bg-bakery-danger-soft"
-                            >
-                                <flux:icon.trash variant="solid" class="size-5" />
-                            </button>
-                        @endif
                     </div>
                 @endforeach
             </div>
