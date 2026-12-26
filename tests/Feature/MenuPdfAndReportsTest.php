@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\RaffleService;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -73,6 +74,53 @@ test('reports page ranks customers by value and order count accurately', functio
         ->assertSee('R$ 100,00')
         ->set('rankBy', 'count')
         ->assertSeeInOrder(['Bia Frequente', 'Ana Alta']);
+});
+
+test('reports include raffle revenue, remaining balance, estimated profit from recipes, and period filter', function () {
+    $customer = Customer::factory()->create(['name' => 'Pedro Cliente']);
+    $product = Product::factory()->create([
+        'name' => 'Bolo de pote',
+        'price_cents' => 2000,
+        'packaging_cost_cents' => 200,
+        'energy_cost_cents' => 0,
+        'yield_quantity' => 1,
+    ]);
+    $product->ingredients()->create([
+        'name' => 'Massa e recheio',
+        'quantity_label' => '1 un',
+        'cost_cents' => 600, // unit cost = 800 (R$ 8,00)
+    ]);
+
+    $order = Order::factory()->create([
+        'customer_id' => $customer->id,
+        'delivery_at' => now(),
+        'status' => OrderStatus::Confirmed,
+        'total_cents' => 4000, // 2 x 20,00
+        'deposit_cents' => 1500,
+        'deposit_paid_at' => now(), // remaining = 25,00
+    ]);
+    $order->items()->create([
+        'product_id' => $product->id,
+        'product_name' => $product->name,
+        'unit' => 'un',
+        'quantity' => 2,
+        'unit_price_cents' => 2000,
+        'subtotal_cents' => 4000, // cost = 1600 -> profit = 2400 (R$ 24,00)
+    ]);
+
+    $raffleService = new RaffleService;
+    $raffle = $raffleService->createRaffle('Rifa Relatório', 1000, 10, today()->addWeek()->toDateString());
+    $raffleService->reserveTickets($raffle, [1, 2, 3], 'Carlos', '11999990000', markPaid: true); // R$ 30,00
+
+    // Total sales = 40,00 + 30,00 = R$ 70,00
+    // Estimated profit = 24,00 + 30,00 = R$ 54,00
+    // Remaining receivable = R$ 25,00
+    Livewire::test('pages::reports.index')
+        ->assertSeeText('R$ 70,00')
+        ->assertSeeText('R$ 54,00')
+        ->assertSeeText('R$ 25,00')
+        ->set('period', 'last_month')
+        ->assertSeeText('R$ 0,00');
 });
 
 test('bakery settings can be updated', function () {
