@@ -2,6 +2,7 @@
 
 use App\Models\BakerySetting;
 use App\Services\DemoDataManager;
+use App\Support\PixKeyValidator;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -50,28 +51,74 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
     public function save(): void
     {
         $validated = $this->validate([
-            'bakery_name' => ['required', 'string', 'max:100'],
-            'owner_name' => ['nullable', 'string', 'max:80'],
+            'bakery_name' => [
+                'required',
+                'string',
+                'max:100',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! PixKeyValidator::isRealName((string) $value)) {
+                        $fail('Escreva um nome real para a confeitaria (não use apenas números).');
+                    }
+                },
+            ],
+            'owner_name' => [
+                'nullable',
+                'string',
+                'max:80',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $trimmed = trim((string) $value);
+                    if ($trimmed !== '' && ! PixKeyValidator::isRealName($trimmed)) {
+                        $fail('Escreva um nome real para o responsável.');
+                    }
+                },
+            ],
             'whatsapp' => ['nullable', 'string', 'max:30'],
-            'pix_key' => ['nullable', 'string', 'max:140'],
-            'pix_city' => ['nullable', 'string', 'max:40'],
+            'pix_key' => [
+                'nullable',
+                'string',
+                'max:140',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $trimmed = trim((string) $value);
+                    if ($trimmed !== '' && PixKeyValidator::parse($trimmed) === null) {
+                        $fail(PixKeyValidator::errorMessage($trimmed));
+                    }
+                },
+            ],
+            'pix_city' => [
+                'nullable',
+                'string',
+                'max:40',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $hasPix = trim($this->pix_key) !== '';
+                    $trimmed = trim((string) $value);
+
+                    if ($hasPix && ! PixKeyValidator::isRealCity($trimmed)) {
+                        $fail('Informe a cidade real (ex: São Paulo, Curitiba). Não use "Brasil".');
+                    } elseif ($trimmed !== '' && ! PixKeyValidator::isRealCity($trimmed)) {
+                        $fail('Informe o nome da sua cidade.');
+                    }
+                },
+            ],
             'daily_order_limit' => ['required', 'integer', 'min:1', 'max:100'],
             'default_margin_percent' => ['required', 'integer', 'min:0', 'max:1000'],
         ], [
             'bakery_name.required' => 'Escreva o nome da confeitaria.',
         ]);
 
+        $parsedPix = PixKeyValidator::parse($validated['pix_key'] ?? '');
+
         BakerySetting::current()->update([
             'bakery_name' => trim($validated['bakery_name']),
             'owner_name' => trim($validated['owner_name'] ?? ''),
             'whatsapp' => trim($validated['whatsapp'] ?? ''),
-            'pix_key' => trim($validated['pix_key'] ?? ''),
-            'pix_city' => trim($validated['pix_city'] ?? '') ?: 'Brasil',
+            'pix_key' => $parsedPix['normalized'] ?? '',
+            'pix_city' => trim($validated['pix_city'] ?? ''),
             'daily_order_limit' => $validated['daily_order_limit'],
             'default_margin_percent' => $validated['default_margin_percent'],
             'working_days' => $this->working_days !== [] ? array_values($this->working_days) : [1, 2, 3, 4, 5, 6],
         ]);
 
+        $this->pix_key = $parsedPix['normalized'] ?? '';
         session()->flash('status', 'Configurações salvas!');
     }
 
@@ -118,6 +165,15 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
             0 => 'Dom',
         ];
     }
+
+    public function with(): array
+    {
+        return [
+            'parsedPix' => PixKeyValidator::parse($this->pix_key),
+            'pixRecipientPreview' => PixKeyValidator::previewMerchantName($this->bakery_name),
+            'pixCityPreview' => PixKeyValidator::previewCity($this->pix_city),
+        ];
+    }
 };
 ?>
 
@@ -125,11 +181,49 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
     <form wire:submit="save" class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
         <h1 class="text-xl font-bold text-bakery-ink">Dados da confeitaria</h1>
 
-        <flux:input wire:model="bakery_name" label="Nome da confeitaria" required />
+        <flux:input wire:model.live.debounce.250ms="bakery_name" label="Nome da confeitaria (recebedor no Pix)" required />
         <flux:input wire:model="owner_name" label="Seu nome" />
-        <flux:input wire:model="whatsapp" label="WhatsApp (com DDD)" type="tel" inputmode="tel" />
-        <flux:input wire:model="pix_key" label="Chave Pix" />
-        <flux:input wire:model="pix_city" label="Cidade (sai no QR Code Pix)" />
+        <flux:input wire:model="whatsapp" label="WhatsApp (com DDD)" type="tel" inputmode="tel" placeholder="(11) 99999-8888" />
+        <flux:input
+            wire:model.live.debounce.250ms="pix_key"
+            label="Chave Pix"
+            placeholder="CPF, CNPJ, e-mail, +5511999998888 ou chave aleatória"
+        />
+        <flux:input
+            wire:model.live.debounce.250ms="pix_city"
+            label="Cidade (sai no QR Code Pix)"
+            placeholder="Ex: São Paulo"
+        />
+
+        @if (trim($pix_key) !== '')
+            <div class="rounded-xl border border-bakery-border bg-bakery-bg p-4">
+                <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">
+                    Como aparece para quem paga o Pix
+                </p>
+                <dl class="mt-2.5 grid grid-cols-1 gap-1.5 text-sm sm:grid-cols-2">
+                    <div>
+                        <dt class="text-xs text-bakery-muted">Recebedor</dt>
+                        <dd class="font-bold text-bakery-ink">{{ $pixRecipientPreview }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-bakery-muted">Cidade</dt>
+                        <dd class="font-bold {{ $pixCityPreview !== '' ? 'text-bakery-ink' : 'text-bakery-danger' }}">
+                            {{ $pixCityPreview !== '' ? $pixCityPreview : 'Informe sua cidade' }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-bakery-muted">Chave ({{ $parsedPix['label'] ?? 'Formato inválido' }})</dt>
+                        <dd class="font-semibold break-all {{ $parsedPix ? 'text-bakery-success' : 'text-bakery-danger' }}">
+                            {{ $parsedPix['normalized'] ?? $pix_key }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-bakery-muted">Exemplo de valor</dt>
+                        <dd class="font-bold tabular-nums text-bakery-ink">R$ 50,00</dd>
+                    </div>
+                </dl>
+            </div>
+        @endif
 
         <div class="grid grid-cols-2 gap-3">
             <flux:input wire:model="daily_order_limit" label="Limite por dia" type="number" min="1" max="100" inputmode="numeric" />

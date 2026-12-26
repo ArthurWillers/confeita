@@ -3,6 +3,7 @@
 use App\Models\BakerySetting;
 use App\Models\User;
 use App\Services\DemoDataManager;
+use App\Support\PixKeyValidator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
 use Livewire\Attributes\Layout;
@@ -30,6 +31,8 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
     public string $whatsapp = '';
 
     public string $pix_key = '';
+
+    public string $pix_city = '';
 
     /** @var array<int, string> */
     public array $categories = ['bolos', 'doces'];
@@ -62,6 +65,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
         $this->owner_name = $setting->owner_name;
         $this->whatsapp = $setting->whatsapp;
         $this->pix_key = $setting->pix_key;
+        $this->pix_city = $setting->pix_city === 'Brasil' ? '' : $setting->pix_city;
         $this->categories = $setting->categories ?? ['bolos', 'doces'];
         $this->working_days = $setting->working_days ?? [2, 3, 4, 5, 6];
         $this->daily_order_limit = max(1, $setting->daily_order_limit);
@@ -109,16 +113,62 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                 'password.required' => 'Crie uma senha para entrar no app.',
             ]);
         } elseif (! $this->needsAccount && $this->step === 1) {
-            $this->validate(['bakery_name' => ['required', 'string', 'max:100']], [
+            $this->validate([
+                'bakery_name' => [
+                    'required',
+                    'string',
+                    'max:100',
+                    function (string $attribute, mixed $value, Closure $fail): void {
+                        if (! PixKeyValidator::isRealName((string) $value)) {
+                            $fail('Escreva um nome real para a confeitaria.');
+                        }
+                    },
+                ],
+            ], [
                 'bakery_name.required' => 'Escreva o nome da sua confeitaria.',
             ]);
         } elseif ($this->needsAccount && $this->step === 2) {
-            $this->validate(['bakery_name' => ['required', 'string', 'max:100']], [
+            $this->validate([
+                'bakery_name' => [
+                    'required',
+                    'string',
+                    'max:100',
+                    function (string $attribute, mixed $value, Closure $fail): void {
+                        if (! PixKeyValidator::isRealName((string) $value)) {
+                            $fail('Escreva um nome real para a confeitaria.');
+                        }
+                    },
+                ],
+            ], [
                 'bakery_name.required' => 'Escreva o nome da sua confeitaria.',
             ]);
         } elseif (! $this->needsAccount && $this->step === 2) {
             $this->validate(['owner_name' => ['required', 'string', 'max:80']], [
                 'owner_name.required' => 'Escreva o seu nome.',
+            ]);
+        } elseif ($this->step === 4) {
+            $this->validate([
+                'pix_key' => [
+                    'nullable',
+                    'string',
+                    'max:140',
+                    function (string $attribute, mixed $value, Closure $fail): void {
+                        $trimmed = trim((string) $value);
+                        if ($trimmed !== '' && PixKeyValidator::parse($trimmed) === null) {
+                            $fail(PixKeyValidator::errorMessage($trimmed));
+                        }
+                    },
+                ],
+                'pix_city' => [
+                    'nullable',
+                    'string',
+                    'max:40',
+                    function (string $attribute, mixed $value, Closure $fail): void {
+                        if (trim($this->pix_key) !== '' && ! PixKeyValidator::isRealCity((string) $value)) {
+                            $fail('Informe a sua cidade real para o QR Code Pix.');
+                        }
+                    },
+                ],
             ]);
         } elseif ($this->step === 6) {
             $this->validate(['daily_order_limit' => ['required', 'integer', 'min:1', 'max:100']]);
@@ -140,12 +190,14 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
     {
         $this->ensureAccountCreated();
 
+        $parsedPix = PixKeyValidator::parse($this->pix_key);
         $setting = BakerySetting::current();
         $setting->update([
             'bakery_name' => trim($this->bakery_name) !== '' ? trim($this->bakery_name) : 'Minha Confeitaria',
             'owner_name' => trim($this->owner_name),
             'whatsapp' => trim($this->whatsapp),
-            'pix_key' => trim($this->pix_key),
+            'pix_key' => $parsedPix['normalized'] ?? '',
+            'pix_city' => trim($this->pix_city) !== '' ? trim($this->pix_city) : $setting->pix_city,
             'categories' => $this->categories !== [] ? array_values($this->categories) : ['bolos'],
             'working_days' => $this->working_days !== [] ? array_values($this->working_days) : [1, 2, 3, 4, 5, 6],
             'daily_order_limit' => max(1, min(100, $this->daily_order_limit)),
@@ -345,15 +397,36 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                 />
             </div>
         @elseif ($step === 4)
+            @php($parsedPix = \App\Support\PixKeyValidator::parse($pix_key))
             <div class="flex flex-col gap-4">
                 <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é a sua chave Pix?</h1>
-                <p class="text-base text-bakery-muted">Pode ser telefone, CPF, e-mail ou chave aleatória. Se não quiser agora, deixe em branco.</p>
+                <p class="text-base text-bakery-muted">CPF, CNPJ, e-mail, telefone com +55 e DDD (ex: +5511999998888) ou chave aleatória. Se não quiser agora, deixe em branco.</p>
                 <flux:input
-                    wire:model="pix_key"
-                    placeholder="Sua chave Pix"
+                    wire:model.live.debounce.250ms="pix_key"
+                    label="Chave Pix"
+                    placeholder="Ex: +5511999998888 ou seu@email.com"
                     autofocus
-                    class="text-lg"
                 />
+                <flux:input
+                    wire:model.live.debounce.250ms="pix_city"
+                    label="Sua cidade"
+                    placeholder="Ex: São Paulo"
+                />
+
+                @if (trim($pix_key) !== '')
+                    <div class="rounded-xl border border-bakery-border bg-bakery-bg p-3.5 text-sm">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">Prévia para quem paga</p>
+                        <p class="mt-1.5 font-bold text-bakery-ink">
+                            {{ \App\Support\PixKeyValidator::previewMerchantName($bakery_name) }}
+                            @if (\App\Support\PixKeyValidator::previewCity($pix_city) !== '')
+                                · {{ \App\Support\PixKeyValidator::previewCity($pix_city) }}
+                            @endif
+                        </p>
+                        <p class="mt-0.5 text-xs {{ $parsedPix ? 'text-bakery-success' : 'text-bakery-danger' }}">
+                            {{ $parsedPix ? $parsedPix['label'].': '.$parsedPix['normalized'] : \App\Support\PixKeyValidator::errorMessage($pix_key) }}
+                        </p>
+                    </div>
+                @endif
             </div>
         @elseif ($step === 5)
             <div class="flex flex-col gap-4">
