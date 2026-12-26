@@ -98,3 +98,21 @@ test('selecting catalog ingredient keeps used_quantity empty and computes propor
     $product->refresh()->load('ingredients.ingredient');
     expect($calculator->calculate($product)['unit_cost_cents'])->toBe(400);
 });
+
+test('new product recipe starts with first catalog ingredient selected when ingredients exist, or custom otherwise', function () {
+    $user = User::factory()->create();
+    BakerySetting::factory()->create(['default_margin_percent' => 100]);
+    $this->actingAs($user);
+
+    // Sem insumos cadastrados -> nasce em item avulso
+    Livewire::test('pages::products.form')
+        ->assertSet('ingredients.0.ingredient_id', '');
+
+    // Com insumo cadastrado -> nasce já em insumo cadastrado
+    $first = Ingredient::factory()->create(['name' => 'Açúcar refinado', 'unit' => 'g']);
+    Ingredient::factory()->create(['name' => 'Farinha de trigo', 'unit' => 'g']);
+
+    Livewire::test('pages::products.form')
+        ->assertSet('ingredients.0.ingredient_id', (string) $first->id)
+        ->assertSeeText('Quantidade usada (g)');
+});

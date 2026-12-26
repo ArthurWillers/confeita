@@ -89,8 +89,10 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
 
     public function addIngredient(): void
     {
+        $firstIngredientId = Ingredient::query()->orderBy('name')->value('id');
+
         $this->ingredients[] = [
-            'ingredient_id' => '',
+            'ingredient_id' => $firstIngredientId !== null ? (string) $firstIngredientId : '',
             'name' => '',
             'used_quantity' => '',
             'quantity_label' => '',
