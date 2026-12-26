@@ -348,7 +348,7 @@ new #[Layout('layouts::app')] #[Title('Encomendas')] class extends Component
                 <button
                     type="button"
                     wire:click="$set('status', '{{ $key }}')"
-                    class="min-h-[40px] rounded-full border px-3.5 text-xs font-semibold transition {{ $status === $key ? 'border-bakery-ink bg-bakery-ink text-white' : 'border-bakery-border bg-bakery-surface text-bakery-muted' }}"
+                    class="min-h-[40px] rounded-xl border px-3.5 text-xs font-semibold transition {{ $status === $key ? 'border-bakery-ink bg-bakery-ink text-white' : 'border-bakery-border bg-bakery-surface text-bakery-muted' }}"
                 >
                     {{ $label }}
                 </button>

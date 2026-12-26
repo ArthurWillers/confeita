@@ -209,9 +209,15 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
                                 {{ $money::format($raffle->ticket_price_cents) }} por número · Sorteio {{ $raffle->draw_date->format('d/m/Y') }}
                             </p>
                         </div>
-                        <span class="shrink-0 rounded-full px-3 py-1 text-xs font-bold {{ $raffle->isDrawn() ? 'bg-bakery-success-soft text-bakery-success' : 'bg-bakery-accent-soft text-bakery-accent' }}">
-                            {{ $raffle->status->label() }}
-                        </span>
+                        @if ($raffle->isDrawn())
+                            <span class="shrink-0 rounded-full bg-bakery-success-soft px-3 py-1 text-xs font-bold text-bakery-success">
+                                {{ $raffle->status->label() }}
+                            </span>
+                        @else
+                            <span class="shrink-0 text-xs font-semibold text-bakery-muted">
+                                {{ $raffle->status->label() }}
+                            </span>
+                        @endif
                     </div>
 
                     @if ($raffle->isDrawn())

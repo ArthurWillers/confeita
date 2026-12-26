@@ -88,7 +88,7 @@ new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Comp
             <button
                 type="button"
                 wire:click="$set('availability', '{{ $key }}')"
-                class="min-h-[44px] shrink-0 rounded-full border px-4 text-sm font-semibold transition {{ $availability === $key ? 'border-bakery-accent bg-bakery-accent text-white' : 'border-bakery-border bg-bakery-surface text-bakery-ink' }}"
+                class="min-h-[44px] shrink-0 rounded-xl border px-4 text-sm font-semibold transition {{ $availability === $key ? 'border-bakery-accent bg-bakery-accent text-white' : 'border-bakery-border bg-bakery-surface text-bakery-ink' }}"
             >
                 {{ $label }}
             </button>
@@ -129,9 +129,11 @@ new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Comp
                                     <p class="text-xs font-medium text-bakery-muted">{{ $product->category }}</p>
                                 @endif
                             </div>
-                            <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $product->availability === $availableEnum ? 'bg-bakery-success-soft text-bakery-success' : 'bg-bakery-warning-soft text-bakery-warning' }}">
-                                {{ $product->availability->label() }}
-                            </span>
+                            @if ($product->availability !== $availableEnum)
+                                <span class="shrink-0 rounded-full bg-bakery-warning-soft px-2.5 py-0.5 text-xs font-semibold text-bakery-warning">
+                                    {{ $product->availability->label() }}
+                                </span>
+                            @endif
                         </div>
                         <p class="mt-1 text-sm font-semibold text-bakery-accent tabular-nums">
                             <span class="whitespace-nowrap">{{ $money::format($product->price_cents) }}</span> / {{ $product->unit->shortLabel() }}
@@ -191,9 +193,13 @@ new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Comp
                                 {{ $money::format($cost['profit_cents']) }}
                             </td>
                             <td class="px-4 py-3">
-                                <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $product->availability === $availableEnum ? 'bg-bakery-success-soft text-bakery-success' : 'bg-bakery-warning-soft text-bakery-warning' }}">
-                                    {{ $product->availability->label() }}
-                                </span>
+                                @if ($product->availability === $availableEnum)
+                                    <span class="text-xs font-medium text-bakery-muted">{{ $product->availability->label() }}</span>
+                                @else
+                                    <span class="rounded-full bg-bakery-warning-soft px-2.5 py-0.5 text-xs font-semibold text-bakery-warning">
+                                        {{ $product->availability->label() }}
+                                    </span>
+                                @endif
                             </td>
                             <td class="px-4 py-3 text-right">
                                 <a href="{{ route('products.edit', $product) }}" wire:navigate class="inline-flex min-h-[36px] items-center font-semibold text-bakery-accent hover:underline">

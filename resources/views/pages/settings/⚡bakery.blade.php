@@ -334,7 +334,7 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
                             <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">
                                 Como aparece para quem paga o Pix
                             </p>
-                            <span class="rounded-full bg-bakery-success-soft px-2.5 py-0.5 text-[11px] font-bold text-bakery-success">
+                            <span class="text-xs font-semibold text-bakery-success">
                                 Pronto para gerar QR Code
                             </span>
                         </div>

@@ -277,7 +277,28 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
                 </div>
             @endif
 
-            <div class="overflow-x-auto rounded-xl border border-bakery-border">
+            <div class="flex flex-col gap-2.5 md:hidden">
+                @foreach ($preview['rows'] as $row)
+                    <div wire:key="csv-card-{{ $row['line'] }}" class="flex flex-col gap-1.5 rounded-xl border border-bakery-border bg-bakery-bg p-3.5 text-sm">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-semibold tabular-nums text-bakery-muted">Linha {{ $row['line'] }}</span>
+                            @if ($row['status'] === 'ok')
+                                <span class="text-xs font-semibold text-bakery-success">Novo</span>
+                            @elseif ($row['status'] === 'duplicate')
+                                <span class="rounded-full bg-bakery-warning-soft px-2.5 py-0.5 text-xs font-bold text-bakery-warning">Duplicado</span>
+                            @else
+                                <span class="rounded-full bg-bakery-danger-soft px-2.5 py-0.5 text-xs font-bold text-bakery-danger">Erro</span>
+                            @endif
+                        </div>
+                        <p class="font-semibold text-bakery-ink">{{ $row['summary'] }}</p>
+                        @if (filled($row['message']))
+                            <p class="text-xs text-bakery-muted">{{ $row['message'] }}</p>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+
+            <div class="hidden overflow-x-auto rounded-xl border border-bakery-border md:block">
                 <table class="w-full border-collapse text-left text-sm">
                     <thead class="border-b border-bakery-border bg-bakery-bg text-xs font-semibold text-bakery-muted">
                         <tr>
@@ -293,7 +314,7 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
                                 <td class="px-3 py-2.5 tabular-nums text-bakery-muted">{{ $row['line'] }}</td>
                                 <td class="px-3 py-2.5">
                                     @if ($row['status'] === 'ok')
-                                        <span class="rounded-full bg-bakery-success-soft px-2.5 py-0.5 text-xs font-bold text-bakery-success">Novo</span>
+                                        <span class="text-xs font-semibold text-bakery-success">Novo</span>
                                     @elseif ($row['status'] === 'duplicate')
                                         <span class="rounded-full bg-bakery-warning-soft px-2.5 py-0.5 text-xs font-bold text-bakery-warning">Duplicado</span>
                                     @else
