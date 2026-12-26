@@ -20,7 +20,7 @@
                 required
                 autofocus
                 autocomplete="email"
-                placeholder="dona@confeita.local"
+                placeholder="contato@confeita.local"
                 class="text-base"
             />
 
@@ -43,7 +43,7 @@
                 </div>
             @endif
 
-            <flux:checkbox name="remember" label="Manter conectada neste celular" :checked="true" />
+            <flux:checkbox name="remember" label="Manter conectado neste celular" :checked="true" />
 
             <flux:button variant="primary" type="submit" class="mt-1 w-full !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark text-base font-semibold" data-test="login-button">
                 Entrar

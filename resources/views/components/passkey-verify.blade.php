@@ -23,6 +23,15 @@
 
             window.addEventListener('passkeys:ready', () => this.updateSupport(), { once: true });
         },
+        isCancelledError(e) {
+            const name = String(e?.name || e?.constructor?.name || '');
+            const message = String(e?.message || '');
+
+            return name === 'UserCancelledError'
+                || name === 'NotAllowedError'
+                || name === 'AbortError'
+                || /cancel|abort/i.test(message);
+        },
         async verify() {
             this.loading = true;
             this.error = null;
@@ -35,8 +44,8 @@
                 });
                 Livewire.navigate(response.redirect || '/inicio');
             } catch (e) {
-                if (e.constructor?.name !== 'UserCancelledError') {
-                    this.error = e.message;
+                if (!this.isCancelledError(e)) {
+                    this.error = 'Não foi possível validar a passkey. Tente novamente ou use e-mail e senha.';
                 }
             } finally {
                 this.loading = false;
@@ -51,7 +60,7 @@
                     variant="outline"
                     icon="finger-print"
                     icon:variant="solid"
-                    class="w-full"
+                    class="w-full !border-bakery-input-border !bg-bakery-surface !text-bakery-ink hover:!bg-bakery-surface-muted font-semibold"
                     x-on:click="verify()"
                     x-bind:disabled="loading"
                 >
@@ -59,15 +68,15 @@
                     <span x-show="loading" x-cloak>{{ $loadingLabel }}</span>
                 </flux:button>
                 <p x-show="error" x-text="error" x-cloak
-                   class="text-sm text-center text-red-600 dark:text-red-400"></p>
+                   class="text-sm text-center text-bakery-danger"></p>
             </div>
 
             <div class="relative my-6">
                 <div class="absolute inset-0 flex items-center">
-                    <div class="w-full border-t border-zinc-200 dark:border-zinc-700"></div>
+                    <div class="w-full border-t border-bakery-border"></div>
                 </div>
-                <div class="relative flex justify-center text-xs uppercase">
-                    <span class="px-2 text-zinc-500 dark:text-zinc-400 bg-white dark:bg-zinc-900">
+                <div class="relative flex justify-center text-xs font-medium uppercase tracking-wide">
+                    <span class="bg-bakery-surface px-3 text-bakery-muted">
                         {{ $separator }}
                     </span>
                 </div>

@@ -1,16 +1,27 @@
 <?php
 
 use App\Models\BakerySetting;
+use App\Models\User;
 use App\Services\DemoDataManager;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rules\Password;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
 new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inicial')] class extends Component
 {
+    public bool $needsAccount = false;
+
     public int $step = 1;
 
     public int $totalSteps = 7;
+
+    public string $email = '';
+
+    public string $password = '';
+
+    public string $password_confirmation = '';
 
     public string $bakery_name = '';
 
@@ -30,7 +41,23 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
 
     public function mount(): void
     {
+        $hasUsers = User::query()->exists();
+
+        if ($hasUsers && ! Auth::check()) {
+            $this->redirectRoute('login', navigate: true);
+
+            return;
+        }
+
         $setting = BakerySetting::current();
+
+        if (Auth::check() && $setting->onboarding_completed_at !== null) {
+            $this->redirectRoute('dashboard', navigate: true);
+
+            return;
+        }
+
+        $this->needsAccount = ! $hasUsers;
         $this->bakery_name = $setting->bakery_name === 'Minha Confeitaria' ? '' : $setting->bakery_name;
         $this->owner_name = $setting->owner_name;
         $this->whatsapp = $setting->whatsapp;
@@ -71,19 +98,29 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
 
     public function nextStep(): void
     {
-        if ($this->step === 1) {
+        if ($this->needsAccount && $this->step === 1) {
+            $this->validate([
+                'owner_name' => ['required', 'string', 'max:80'],
+                'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+                'password' => ['required', 'string', Password::default(), 'confirmed'],
+            ], [
+                'owner_name.required' => 'Escreva o seu nome.',
+                'email.required' => 'Informe seu e-mail de acesso.',
+                'password.required' => 'Crie uma senha para entrar no app.',
+            ]);
+        } elseif (! $this->needsAccount && $this->step === 1) {
             $this->validate(['bakery_name' => ['required', 'string', 'max:100']], [
                 'bakery_name.required' => 'Escreva o nome da sua confeitaria.',
             ]);
-        }
-
-        if ($this->step === 2) {
+        } elseif ($this->needsAccount && $this->step === 2) {
+            $this->validate(['bakery_name' => ['required', 'string', 'max:100']], [
+                'bakery_name.required' => 'Escreva o nome da sua confeitaria.',
+            ]);
+        } elseif (! $this->needsAccount && $this->step === 2) {
             $this->validate(['owner_name' => ['required', 'string', 'max:80']], [
                 'owner_name.required' => 'Escreva o seu nome.',
             ]);
-        }
-
-        if ($this->step === 6) {
+        } elseif ($this->step === 6) {
             $this->validate(['daily_order_limit' => ['required', 'integer', 'min:1', 'max:100']]);
         }
 
@@ -101,6 +138,8 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
 
     public function finish(bool $withDemoData = false): void
     {
+        $this->ensureAccountCreated();
+
         $setting = BakerySetting::current();
         $setting->update([
             'bakery_name' => trim($this->bakery_name) !== '' ? trim($this->bakery_name) : 'Minha Confeitaria',
@@ -124,12 +163,44 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
 
     public function skip(): void
     {
+        if ($this->needsAccount && $this->step === 1) {
+            return;
+        }
+
+        $this->ensureAccountCreated();
+
         $setting = BakerySetting::current();
         $setting->update([
+            'bakery_name' => trim($this->bakery_name) !== '' ? trim($this->bakery_name) : $setting->bakery_name,
+            'owner_name' => trim($this->owner_name) !== '' ? trim($this->owner_name) : $setting->owner_name,
             'onboarding_completed_at' => now(),
         ]);
 
         $this->redirectRoute('dashboard', navigate: true);
+    }
+
+    private function ensureAccountCreated(): void
+    {
+        if (! $this->needsAccount || Auth::check()) {
+            return;
+        }
+
+        $this->validate([
+            'owner_name' => ['required', 'string', 'max:80'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'string', Password::default(), 'confirmed'],
+        ]);
+
+        $user = User::query()->create([
+            'name' => trim($this->owner_name),
+            'email' => mb_strtolower(trim($this->email)),
+            'password' => $this->password,
+            'email_verified_at' => now(),
+        ]);
+
+        Auth::login($user, remember: true);
+        session()->regenerate();
+        $this->needsAccount = false;
     }
 
     /**
@@ -179,35 +250,82 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
             </div>
         </div>
 
-        <button
-            type="button"
-            wire:click="skip"
-            class="min-h-[48px] shrink-0 rounded-xl px-3 text-sm font-semibold text-bakery-muted hover:text-bakery-ink"
-        >
-            Pular
-        </button>
+        @if (! $needsAccount || $step > 1)
+            <button
+                type="button"
+                wire:click="skip"
+                class="min-h-[48px] shrink-0 rounded-xl px-3 text-sm font-semibold text-bakery-muted hover:text-bakery-ink"
+            >
+                Pular
+            </button>
+        @endif
     </div>
 
     <div class="rounded-2xl border border-bakery-border bg-bakery-surface p-6">
-        @if ($step === 1)
+        @if ($needsAccount && $step === 1)
+            <div class="flex flex-col gap-4">
+                <div>
+                    <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Bem-vindo ao Confeita</h1>
+                    <p class="mt-1 text-base text-bakery-muted">Primeiro, crie seu acesso para entrar no sistema.</p>
+                </div>
+
+                <flux:input
+                    wire:model="owner_name"
+                    label="Seu nome"
+                    placeholder="Ex: João"
+                    required
+                    autofocus
+                    autocomplete="name"
+                />
+
+                <flux:input
+                    wire:model="email"
+                    label="E-mail"
+                    type="email"
+                    placeholder="contato@confeita.local"
+                    required
+                    autocomplete="email"
+                />
+
+                <flux:input
+                    wire:model="password"
+                    label="Senha"
+                    type="password"
+                    placeholder="Crie uma senha"
+                    required
+                    viewable
+                    autocomplete="new-password"
+                />
+
+                <flux:input
+                    wire:model="password_confirmation"
+                    label="Confirmar senha"
+                    type="password"
+                    placeholder="Digite a senha novamente"
+                    required
+                    viewable
+                    autocomplete="new-password"
+                />
+            </div>
+        @elseif ((! $needsAccount && $step === 1) || ($needsAccount && $step === 2))
             <div class="flex flex-col gap-4">
                 <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é o nome da sua confeitaria?</h1>
                 <p class="text-base text-bakery-muted">Esse nome aparece no topo do app e no cardápio em PDF.</p>
                 <flux:input
                     wire:model="bakery_name"
-                    placeholder="Ex: Doces da Maria"
+                    placeholder="Ex: Doces da Casa"
                     autofocus
                     class="text-lg"
                 />
                 <flux:error name="bakery_name" />
             </div>
-        @elseif ($step === 2)
+        @elseif (! $needsAccount && $step === 2)
             <div class="flex flex-col gap-4">
-                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Como você quer ser chamada?</h1>
+                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Como você quer ser chamado?</h1>
                 <p class="text-base text-bakery-muted">Seu nome entra nas mensagens prontas para os clientes.</p>
                 <flux:input
                     wire:model="owner_name"
-                    placeholder="Ex: Maria"
+                    placeholder="Ex: João"
                     autofocus
                     class="text-lg"
                 />

@@ -31,7 +31,16 @@
                 { pattern: /Windows/, name: 'Windows' },
             ].find(({ pattern }) => pattern.test(ua))?.name;
 
-            return [browser, os].filter(Boolean).join(' on ') || '';
+            return [browser, os].filter(Boolean).join(' no ') || '';
+        },
+        isCancelledError(e) {
+            const name = String(e?.name || e?.constructor?.name || '');
+            const message = String(e?.message || '');
+
+            return name === 'UserCancelledError'
+                || name === 'NotAllowedError'
+                || name === 'AbortError'
+                || /cancel|abort/i.test(message);
         },
         init() {
             this.name = this.getDefaultPasskeyName();
@@ -51,8 +60,8 @@
                 this.showForm = false;
                 await $wire.loadPasskeys();
             } catch (e) {
-                if (e.constructor?.name !== 'UserCancelledError') {
-                    this.error = e.message;
+                if (!this.isCancelledError(e)) {
+                    this.error = 'Não foi possível salvar a passkey. Tente novamente.';
                 }
             } finally {
                 this.loading = false;
@@ -74,6 +83,7 @@
             <flux:button
                 variant="primary"
                 icon="plus"
+                class="!bg-bakery-accent !text-white hover:!bg-bakery-accent-dark"
                 x-on:click="showForm = true"
             >
                 {{ __('Add passkey') }}
@@ -82,7 +92,7 @@
     </template>
 
     <template x-if="supported && showForm">
-        <div class="space-y-4 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50 p-4">
+        <div class="space-y-4 rounded-xl border border-bakery-border bg-bakery-bg p-4">
             <flux:input
                 label="{{ __('Passkey name') }}"
                 x-model="name"
@@ -91,13 +101,14 @@
                 x-ref="passkeyNameInput"
                 x-init="$nextTick(() => $refs.passkeyNameInput?.focus())"
             />
-            <flux:text class="!mt-1">{{ __('Give this passkey a name to help you identify it later.') }}</flux:text>
+            <flux:text class="!mt-1 text-bakery-muted">{{ __('Give this passkey a name to help you identify it later.') }}</flux:text>
 
-            <p x-show="error" x-text="error" x-cloak class="text-sm text-red-600 dark:text-red-400"></p>
+            <p x-show="error" x-text="error" x-cloak class="text-sm text-bakery-danger"></p>
 
             <div class="flex gap-2">
                 <flux:button
                     variant="primary"
+                    class="!bg-bakery-accent !text-white hover:!bg-bakery-accent-dark"
                     x-on:click="register()"
                     x-bind:disabled="loading || !name.trim()"
                 >

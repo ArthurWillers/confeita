@@ -63,6 +63,43 @@ test('user can skip onboarding', function () {
     expect(BakerySetting::current()->onboarding_completed_at)->not->toBeNull();
 });
 
+test('first access without any user redirects directly to onboarding and creates the account', function () {
+    $this->get(route('home'))
+        ->assertRedirect(route('onboarding'));
+
+    $this->get(route('login'))
+        ->assertRedirect(route('onboarding'));
+
+    Livewire::test('pages::onboarding')
+        ->assertSet('needsAccount', true)
+        ->set('owner_name', 'João')
+        ->set('email', 'joao@confeita.local')
+        ->set('password', 'senha12345')
+        ->set('password_confirmation', 'senha12345')
+        ->call('nextStep')
+        ->assertSet('step', 2)
+        ->set('bakery_name', 'Doces do João')
+        ->call('nextStep')
+        ->assertSet('step', 3)
+        ->call('nextStep')
+        ->call('nextStep')
+        ->call('nextStep')
+        ->call('nextStep')
+        ->call('finish', false)
+        ->assertRedirect(route('dashboard'));
+
+    expect(User::query()->where('email', 'joao@confeita.local')->exists())->toBeTrue()
+        ->and(BakerySetting::current()->bakery_name)->toBe('Doces do João')
+        ->and(BakerySetting::current()->onboarding_completed_at)->not->toBeNull();
+});
+
+test('guest cannot access onboarding once an account already exists', function () {
+    User::factory()->create();
+
+    $this->get(route('onboarding'))
+        ->assertRedirect(route('login'));
+});
+
 test('public registration route is disabled for single user mode', function () {
     $this->get('/register')->assertNotFound();
 });

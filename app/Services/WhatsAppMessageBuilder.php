@@ -70,7 +70,7 @@ class WhatsAppMessageBuilder
     {
         $bakery = BakerySetting::current()->bakery_name;
 
-        return "Oi, {$order->customer->name}! Muito obrigada pela encomenda na {$bakery}. Espero que gostem! Quando precisar, estou por aqui.";
+        return "Oi, {$order->customer->name}! Muito obrigado pela encomenda na {$bakery}. Espero que gostem! Quando precisar, estou por aqui.";
     }
 
     /**

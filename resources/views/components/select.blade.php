@@ -74,7 +74,7 @@
             aria-haspopup="listbox"
             x-bind:aria-expanded="open"
             x-bind:aria-invalid="@js($resolvedError !== '')"
-            class="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl border bg-bakery-surface px-3.5 text-start text-base shadow-xs outline-hidden transition disabled:cursor-not-allowed disabled:opacity-50 {{ $resolvedError !== '' ? 'border-bakery-danger' : 'border-bakery-border hover:border-zinc-300' }}"
+            class="select-trigger flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl border bg-bakery-surface px-3.5 text-start text-base shadow-xs outline-hidden transition disabled:cursor-not-allowed disabled:opacity-50 {{ $resolvedError !== '' ? 'border-bakery-danger' : 'border-bakery-input-border hover:border-bakery-muted' }}"
             x-bind:class="!value ? 'text-bakery-muted' : 'text-bakery-ink'"
             x-on:click="toggle()"
         >

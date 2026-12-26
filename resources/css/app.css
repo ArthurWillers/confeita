@@ -5,6 +5,8 @@
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../vendor/livewire/flux/stubs/**/*.blade.php';
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
     --font-sans: 'Lexend', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 
@@ -12,6 +14,7 @@
     --color-bakery-surface: #FFFFFF;
     --color-bakery-surface-muted: #F3ECEF;
     --color-bakery-border: #E5D9DF;
+    --color-bakery-input-border: #B39CA7;
     --color-bakery-ink: #22161B;
     --color-bakery-muted: #5C4952;
     --color-bakery-placeholder: #68555E;
@@ -28,7 +31,7 @@
     --color-zinc-50: #FAF7F8;
     --color-zinc-100: #F3ECEF;
     --color-zinc-200: #E5D9DF;
-    --color-zinc-300: #D1C0C8;
+    --color-zinc-300: #C9B5BF;
     --color-zinc-400: #68555E;
     --color-zinc-500: #5C4952;
     --color-zinc-600: #4A3941;
@@ -44,6 +47,7 @@
 
 @layer base {
     html {
+        color-scheme: light;
         background-color: var(--color-bakery-bg);
         color: var(--color-bakery-ink);
         font-size: 16px;
@@ -81,6 +85,19 @@
     font-variant-numeric: tabular-nums;
 }
 
+button,
+[type='button'],
+[type='reset'],
+[type='submit'],
+[type='checkbox'],
+[type='radio'],
+label,
+[data-flux-label],
+ui-checkbox,
+ui-radio {
+    @apply cursor-pointer;
+}
+
 [data-flux-field]:not(ui-radio, ui-checkbox) {
     @apply grid gap-1.5;
 }
@@ -89,14 +106,46 @@
     @apply !mb-0 !leading-tight !text-[15px] !font-semibold !text-bakery-ink;
 }
 
+[data-flux-field]:has(:is(input, select, textarea)[required]) > [data-flux-label]::after,
+[data-flux-label][required]::after {
+    content: ' *';
+    margin-inline-start: 0.25rem;
+    color: var(--color-bakery-danger);
+}
+
 [data-flux-button] {
     min-height: 48px;
 }
 
-input[data-flux-control]:not([type='checkbox']):not([type='radio']),
-select[data-flux-control] {
+:where(
+    input[data-flux-control]:not([type='checkbox'], [type='radio']),
+    textarea[data-flux-control],
+    select[data-flux-control],
+    .select-trigger
+) {
     min-height: 48px;
     font-size: 16px;
+    background-color: var(--color-bakery-surface);
+    color: var(--color-bakery-ink);
+    border: 1px solid var(--color-bakery-input-border);
+}
+
+:where(
+    input[data-flux-control]:not([type='checkbox'], [type='radio']),
+    textarea[data-flux-control],
+    select[data-flux-control],
+    .select-trigger
+):hover:not(:disabled) {
+    border-color: var(--color-bakery-muted);
+}
+
+:where(
+    input[data-flux-control]:not([type='checkbox'], [type='radio']),
+    textarea[data-flux-control],
+    select[data-flux-control],
+    .select-trigger
+)[data-invalid] {
+    border-color: var(--color-bakery-danger);
 }
 
 input[data-flux-control]::placeholder,
@@ -106,9 +155,33 @@ textarea[data-flux-control]::placeholder {
 }
 
 input:focus[data-flux-control],
+input:focus-within[data-flux-control],
 textarea:focus[data-flux-control],
-select:focus[data-flux-control] {
-    @apply outline-hidden ring-2 ring-bakery-accent ring-offset-2 ring-offset-bakery-bg;
+select:focus[data-flux-control],
+.select-trigger:focus-visible {
+    outline: 2px solid var(--color-bakery-accent);
+    outline-offset: 2px;
+    border-color: var(--color-bakery-accent);
+}
+
+input:focus[data-flux-control][data-invalid],
+textarea:focus[data-flux-control][data-invalid],
+select:focus[data-flux-control][data-invalid] {
+    outline: 2px solid var(--color-bakery-danger);
+    outline-offset: 2px;
+}
+
+#main-content {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#main-content :where(h1, h2, h3, h4, p, dd, dt, li, [data-flux-heading], [data-flux-subheading], [data-flux-text], [data-flux-description]) {
+    overflow-wrap: anywhere;
+}
+
+:is(section, div, form)[class*="space-y-"] > :is([data-flux-error].hidden, [hidden]) {
+    margin-block: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

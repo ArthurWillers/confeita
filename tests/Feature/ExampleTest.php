@@ -3,7 +3,9 @@
 use App\Models\BakerySetting;
 use App\Models\User;
 
-test('guests visiting home are redirected to login', function () {
+test('guests visiting home are redirected to login when an account exists', function () {
+    User::factory()->create();
+
     $this->get(route('home'))->assertRedirect(route('login'));
 });
 

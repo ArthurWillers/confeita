@@ -16,8 +16,8 @@ class DatabaseSeeder extends Seeder
     {
         if (User::query()->doesntExist()) {
             User::factory()->create([
-                'name' => 'Dona Maria',
-                'email' => 'dona@confeita.local',
+                'name' => 'Confeiteiro',
+                'email' => 'contato@confeita.local',
                 'password' => 'confeita123',
             ]);
         }
@@ -26,8 +26,8 @@ class DatabaseSeeder extends Seeder
 
         if ($setting->onboarding_completed_at === null) {
             $setting->update([
-                'bakery_name' => 'Doces da Maria',
-                'owner_name' => 'Maria',
+                'bakery_name' => 'Doces da Casa',
+                'owner_name' => 'João',
                 'whatsapp' => '11999998888',
                 'pix_key' => '11999998888',
                 'pix_city' => 'Sao Paulo',

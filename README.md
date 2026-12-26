@@ -2,7 +2,7 @@
 
 Sistema interno para confeitaria caseira feito para rodar no celular. Substitui o caderno de encomendas sem virar painel de empresa grande: fonte grande, botões fáceis de tocar, português simples e instalação direta na tela inicial do celular (PWA).
 
-A ideia nasceu para uso real de uma única confeiteira que vende pelo WhatsApp. Por isso o app trabalha com uma conta só (sem cadastro aberto e sem permissões complexas) e abre mensagens prontas direto no WhatsApp (`wa.me`).
+A ideia nasceu para uso real de um único confeiteiro que vende pelo WhatsApp. Por isso o app trabalha com uma conta só (sem cadastro aberto e sem permissões complexas) e abre mensagens prontas direto no WhatsApp (`wa.me`).
 
 ## O que vem pronto
 
@@ -24,16 +24,18 @@ Você precisa do Docker instalado.
 cp .env.example .env
 ./vendor/bin/sail up -d
 ./vendor/bin/sail artisan key:generate
-./vendor/bin/sail artisan migrate --seed
+./vendor/bin/sail artisan migrate
 ./vendor/bin/sail artisan storage:link
 ./vendor/bin/sail npm run build
 ```
 
 O `compose.yaml` sobe dois serviços: a aplicação (`laravel.test` com PHP 8.6 e SQLite) e o worker de filas (`queue`) para gerar o PDF do cardápio e otimizar fotos sem travar a tela.
 
-Acesse `http://localhost`. O seed cria uma conta inicial para teste:
+Acesse `http://localhost`. No primeiro acesso, o sistema abre direto na configuração inicial para criar sua conta e configurar a confeitaria (com opção de carregar dados de exemplo).
 
-- **E-mail**: `dona@confeita.local`
+Se preferir popular o banco direto via seeder (`./vendor/bin/sail artisan migrate --seed`), a conta de teste criada é:
+
+- **E-mail**: `contato@confeita.local`
 - **Senha**: `confeita123`
 
 Troque a senha em **Mais → Minha conta** antes de usar de verdade.

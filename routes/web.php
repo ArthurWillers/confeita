@@ -1,18 +1,21 @@
 <?php
 
+use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
 Route::get('/', function () {
+    if (User::query()->doesntExist()) {
+        return redirect()->route('onboarding');
+    }
+
     return Auth::check()
         ? redirect()->route('dashboard')
         : redirect()->route('login');
 })->name('home');
 
-Route::middleware(['auth', 'verified'])->group(function () {
-    Route::livewire('onboarding', 'pages::onboarding')->name('onboarding');
-});
+Route::livewire('onboarding', 'pages::onboarding')->name('onboarding');
 
 Route::middleware(['auth', 'verified', 'onboarded'])->group(function () {
     Route::livewire('inicio', 'pages::dashboard')->name('dashboard');
