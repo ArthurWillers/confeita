@@ -2,6 +2,7 @@
 
 use App\Services\CsvCatalogService;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -64,6 +65,25 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
         return response()->streamDownload(function () use ($csv): void {
             echo $csv;
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function downloadDatabaseBackup(): ?StreamedResponse
+    {
+        $filename = 'backup-confeita-'.now('America/Sao_Paulo')->format('Y-m-d-His').'.sqlite';
+        $tempPath = storage_path('app/backups/'.$filename);
+
+        $exitCode = Artisan::call('confeita:backup', ['--path' => $tempPath]);
+        if ($exitCode !== 0 || ! file_exists($tempPath)) {
+            $this->addError('backup', 'Não deu para gerar o backup agora. Tente pelo terminal: sail artisan confeita:backup');
+
+            return null;
+        }
+
+        $this->feedbackMessage = "Backup completo {$filename} gerado.";
+
+        return response()->streamDownload(function () use ($tempPath): void {
+            readfile($tempPath);
+        }, $filename, ['Content-Type' => 'application/octet-stream']);
     }
 
     public function analyzeCsv(CsvCatalogService $service): void
@@ -298,4 +318,33 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
             @endif
         </section>
     @endif
+
+    <section class="flex flex-col gap-3 rounded-xl border border-bakery-border bg-bakery-surface p-5">
+        <div>
+            <h2 class="text-base font-bold text-bakery-ink">Backup completo do banco</h2>
+            <p class="mt-0.5 text-sm text-bakery-muted">
+                Baixe uma cópia inteira do sistema (clientes, encomendas, rifas, receitas, compras e estoque) em um único arquivo <code>.sqlite</code>.
+            </p>
+        </div>
+
+        @error('backup')
+            <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $message }}</p>
+        @enderror
+
+        <div class="flex flex-wrap items-center gap-3">
+            <flux:button
+                type="button"
+                wire:click="downloadDatabaseBackup"
+                icon="arrow-down-tray"
+                icon:variant="solid"
+                class="font-semibold"
+            >
+                Baixar backup completo (.sqlite)
+            </flux:button>
+        </div>
+
+        <p class="text-xs text-bakery-muted">
+            Para restaurar um backup pelo terminal: <code class="rounded bg-bakery-bg px-1.5 py-0.5 text-bakery-ink">./vendor/bin/sail artisan confeita:restore caminho/do-arquivo.sqlite</code>
+        </p>
+    </section>
 </div>
