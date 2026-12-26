@@ -4,6 +4,7 @@ use App\Models\Ingredient;
 use App\Models\IngredientPurchase;
 use App\Models\Supplier;
 use App\Services\PurchasePriceAnalyzer;
+use App\Services\StockService;
 use App\Support\Money;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -118,7 +119,7 @@ new #[Layout('layouts::app')] #[Title('Compras de insumos')] class extends Compo
         session()->flash('status', 'Compra removida.');
     }
 
-    public function with(PurchasePriceAnalyzer $analyzer): array
+    public function with(PurchasePriceAnalyzer $analyzer, StockService $stock): array
     {
         $ingredients = Ingredient::query()->orderBy('name')->get();
         $suppliers = Supplier::query()->orderBy('name')->get();
@@ -156,6 +157,7 @@ new #[Layout('layouts::app')] #[Title('Compras de insumos')] class extends Compo
                 $this->filterIngredient !== '' ? (int) $this->filterIngredient : null,
                 $this->filterSupplier !== '' ? (int) $this->filterSupplier : null,
             ),
+            'shoppingListCount' => count($stock->shoppingList()),
             'money' => Money::class,
         ];
     }
@@ -175,7 +177,11 @@ new #[Layout('layouts::app')] #[Title('Compras de insumos')] class extends Compo
             class="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-bakery-border bg-bakery-surface px-3.5 text-sm font-semibold text-bakery-ink hover:bg-bakery-surface-muted"
         >
             <flux:icon.archive-box variant="solid" class="size-4 text-bakery-accent" />
-            Ver insumos e estoque
+            @if ($shoppingListCount > 0)
+                Lista de compras ({{ $shoppingListCount }})
+            @else
+                Ver insumos e estoque
+            @endif
         </a>
     </div>
 

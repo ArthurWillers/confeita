@@ -122,8 +122,12 @@ test('stock deducts on order production, supports acabou and manual adjustment w
     ]);
 
     Livewire::test('pages::ingredients.index')
-        ->assertSeeText('Lista de compras da semana')
-        ->assertSeeText('Falta 100 g')
+        ->assertSeeText('Lista de compras')
+        ->assertSeeText('Comprar 100 g')
+        ->call('openShoppingListModal')
+        ->assertSet('showShoppingModal', true)
+        ->assertSee('https://wa.me/?text=')
+        ->assertSee('Farinha Especial')
         ->call('openAdjustModal', $farinha->id)
         ->set('adjust_quantity', '120')
         ->set('adjust_reason', 'estragou')

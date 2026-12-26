@@ -206,4 +206,64 @@ class StockService
 
         return $list;
     }
+
+    /**
+     * Consolidated shopping list combining missing weekly order ingredients and low/out-of-stock alerts.
+     *
+     * @return array<int, array{ingredient: Ingredient, quantity_to_buy: float, reason: string}>
+     */
+    public function shoppingList(): array
+    {
+        $items = [];
+        $seenIds = [];
+
+        foreach ($this->weeklyShoppingList() as $need) {
+            $id = $need['ingredient']->id;
+            $seenIds[$id] = true;
+            $items[] = [
+                'ingredient' => $need['ingredient'],
+                'quantity_to_buy' => $need['missing'],
+                'reason' => 'Falta para encomendas da semana',
+            ];
+        }
+
+        foreach ($this->lowStockAlerts() as $alert) {
+            $ingredient = $alert['ingredient'];
+            if (isset($seenIds[$ingredient->id])) {
+                continue;
+            }
+
+            $suggestedQty = $ingredient->package_quantity > 0 ? (float) $ingredient->package_quantity : 1.0;
+            $items[] = [
+                'ingredient' => $ingredient,
+                'quantity_to_buy' => round($suggestedQty, 2),
+                'reason' => $alert['status'] === 'acabou' ? 'Estoque zerado' : 'Estoque acabando',
+            ];
+        }
+
+        usort($items, fn (array $a, array $b): int => strcmp($a['ingredient']->name, $b['ingredient']->name));
+
+        return $items;
+    }
+
+    /**
+     * @param  array<int, array{ingredient: Ingredient, quantity_to_buy: float, reason: string}>|null  $items
+     */
+    public function formatShoppingListForWhatsApp(?array $items = null): string
+    {
+        $list = $items ?? $this->shoppingList();
+        $date = now('America/Sao_Paulo')->format('d/m/Y');
+
+        if ($list === []) {
+            return "*Lista de compras* ({$date})\nTudo em dia para as encomendas da semana.";
+        }
+
+        $lines = ["*Lista de compras* ({$date})", ''];
+        foreach ($list as $item) {
+            $qtyLabel = Ingredient::formatQuantityWithUnit($item['quantity_to_buy'], $item['ingredient']->unit);
+            $lines[] = "- {$item['ingredient']->name}: {$qtyLabel} ({$item['reason']})";
+        }
+
+        return implode("\n", $lines);
+    }
 }

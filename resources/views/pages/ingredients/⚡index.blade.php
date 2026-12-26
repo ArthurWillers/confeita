@@ -36,6 +36,10 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
 
     public string $adjust_notes = '';
 
+    public bool $showShoppingModal = false;
+
+    public string $shoppingListDraft = '';
+
     public function startCreate(): void
     {
         $this->resetForm();
@@ -171,6 +175,12 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
         session()->flash('status', "Estoque de {$ingredient->name} ajustado.");
     }
 
+    public function openShoppingListModal(StockService $stock): void
+    {
+        $this->shoppingListDraft = $stock->formatShoppingListForWhatsApp();
+        $this->showShoppingModal = true;
+    }
+
     private function resetForm(): void
     {
         $this->editingId = null;
@@ -203,6 +213,7 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
             'adjustingIngredient' => $adjustingIngredient,
             'lowStockAlerts' => $stock->lowStockAlerts(),
             'weeklyShoppingList' => $stock->weeklyShoppingList(),
+            'shoppingList' => $stock->shoppingList(),
         ];
     }
 };
@@ -271,46 +282,50 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
         </form>
     @endif
 
-    @if ($weeklyShoppingList !== [] || $lowStockAlerts->isNotEmpty())
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            @if ($weeklyShoppingList !== [])
-                <section class="flex flex-col gap-2.5 rounded-xl border border-bakery-accent/30 bg-bakery-accent-soft/50 p-4">
-                    <div class="flex items-center justify-between gap-2">
-                        <h2 class="text-sm font-bold text-bakery-ink">Lista de compras da semana</h2>
-                        <a href="{{ route('purchases.index') }}" wire:navigate class="text-xs font-semibold text-bakery-accent hover:underline">
-                            Registrar compra
-                        </a>
-                    </div>
-                    <ul class="flex flex-col gap-1.5 text-sm">
-                        @foreach ($weeklyShoppingList as $need)
-                            <li class="flex items-center justify-between gap-2">
-                                <span class="font-semibold text-bakery-ink">{{ $need['ingredient']->name }}</span>
-                                <span class="whitespace-nowrap font-bold tabular-nums text-bakery-accent">
-                                    Falta {{ \App\Models\Ingredient::formatQuantityWithUnit($need['missing'], $need['ingredient']->unit) }}
-                                </span>
-                            </li>
-                        @endforeach
-                    </ul>
-                </section>
-            @endif
-
-            @if ($lowStockAlerts->isNotEmpty())
-                <section class="flex flex-col gap-2.5 rounded-xl border border-bakery-warning/30 bg-bakery-warning-soft/60 p-4">
-                    <h2 class="text-sm font-bold text-bakery-warning">Insumos acabando</h2>
-                    <ul class="flex flex-col gap-1.5 text-sm">
-                        @foreach ($lowStockAlerts as $alert)
-                            <li class="flex items-center justify-between gap-2">
-                                <span class="font-semibold text-bakery-ink">{{ $alert['ingredient']->name }}</span>
-                                <span class="whitespace-nowrap text-xs font-bold tabular-nums text-bakery-warning">
-                                    {{ $alert['status'] === 'acabou' ? 'Acabou' : 'Resta '.\App\Models\Ingredient::formatQuantityWithUnit((float) $alert['ingredient']->stock_quantity, $alert['ingredient']->unit) }}
-                                </span>
-                            </li>
-                        @endforeach
-                    </ul>
-                </section>
-            @endif
+    <section class="flex flex-col gap-3 rounded-xl border border-bakery-border bg-bakery-surface p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-sm font-bold text-bakery-ink">Lista de compras</h2>
+                <p class="text-xs text-bakery-muted">
+                    Junta o que falta para as encomendas dos próximos 7 dias e os insumos acabando.
+                </p>
+            </div>
+            <div class="flex items-center gap-2">
+                @if ($shoppingList !== [])
+                    <flux:button
+                        type="button"
+                        size="sm"
+                        wire:click="openShoppingListModal"
+                        variant="primary"
+                        class="!bg-bakery-success !text-white font-semibold"
+                    >
+                        Copiar / mandar no WhatsApp
+                    </flux:button>
+                @endif
+                <a href="{{ route('purchases.index') }}" wire:navigate class="text-xs font-semibold text-bakery-accent hover:underline">
+                    Registrar compra
+                </a>
+            </div>
         </div>
-    @endif
+
+        @if ($shoppingList === [])
+            <p class="text-sm text-bakery-muted">Tudo em dia para as encomendas da semana.</p>
+        @else
+            <ul class="divide-y divide-bakery-border/70 text-sm">
+                @foreach ($shoppingList as $need)
+                    <li wire:key="shop-item-{{ $need['ingredient']->id }}" class="flex items-center justify-between gap-2 py-2">
+                        <div class="min-w-0">
+                            <span class="font-semibold text-bakery-ink">{{ $need['ingredient']->name }}</span>
+                            <span class="block text-xs text-bakery-muted">{{ $need['reason'] }}</span>
+                        </div>
+                        <span class="whitespace-nowrap font-bold tabular-nums text-bakery-accent">
+                            Comprar {{ \App\Models\Ingredient::formatQuantityWithUnit($need['quantity_to_buy'], $need['ingredient']->unit) }}
+                        </span>
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+    </section>
 
     <flux:input
         wire:model.live.debounce.250ms="search"
@@ -415,5 +430,41 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
                 <flux:button type="submit" variant="primary" class="flex-1 !bg-bakery-accent !text-white font-semibold">Salvar ajuste</flux:button>
             </div>
         </form>
+    </flux:modal>
+
+    <flux:modal wire:model="showShoppingModal" class="w-full max-w-lg">
+        <div class="flex flex-col gap-4" x-data="{ copied: false }">
+            <div>
+                <h2 class="text-xl font-bold text-bakery-ink">Lista de compras para WhatsApp</h2>
+                <p class="mt-0.5 text-xs text-bakery-muted">Confira ou edite a lista abaixo antes de copiar ou abrir no WhatsApp.</p>
+            </div>
+
+            <flux:textarea
+                wire:model.live.debounce.200ms="shoppingListDraft"
+                rows="8"
+                aria-label="Lista de compras para WhatsApp"
+                class="font-mono text-sm"
+            />
+
+            <div class="flex flex-col gap-2 sm:flex-row">
+                <button
+                    type="button"
+                    x-on:click="navigator.clipboard?.writeText(@js($shoppingListDraft)); copied = true; setTimeout(() => copied = false, 2200)"
+                    class="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-bakery-ink px-4 text-sm font-semibold text-white"
+                >
+                    <flux:icon.clipboard-document-check variant="solid" class="size-5" />
+                    <span x-text="copied ? 'Lista copiada!' : 'Copiar lista'">Copiar lista</span>
+                </button>
+                <a
+                    href="https://wa.me/?text={{ rawurlencode($shoppingListDraft) }}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-bakery-success px-4 text-sm font-semibold text-white"
+                >
+                    <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-5" />
+                    Abrir no WhatsApp
+                </a>
+            </div>
+        </div>
     </flux:modal>
 </div>
