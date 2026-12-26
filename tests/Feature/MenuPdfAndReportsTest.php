@@ -215,6 +215,42 @@ test('real profit uses cash received only, not unpaid future gross sales', funct
         ->assertSeeText('R$ 70,00');
 });
 
+test('period filter applies consistently to today orders, purchases, raffles and receivables', function () {
+    $now = now('America/Sao_Paulo');
+
+    Order::factory()->create([
+        'delivery_at' => $now->copy()->setTime(14, 0),
+        'status' => OrderStatus::Confirmed,
+        'total_cents' => 8000,
+        'deposit_cents' => 2000,
+        'deposit_paid_at' => $now, // remaining = R$ 60,00
+    ]);
+
+    $raffleService = new RaffleService;
+    $raffle = $raffleService->createRaffle('Rifa Hoje', 1000, 10, $now->copy()->addWeek()->toDateString());
+    $raffleService->reserveTickets($raffle, [1], 'Lucas', '11999991111', markPaid: true); // R$ 10,00
+
+    $ingredient = Ingredient::factory()->create(['name' => 'Manteiga']);
+    IngredientPurchase::query()->create([
+        'ingredient_id' => $ingredient->id,
+        'quantity' => 500,
+        'total_paid_cents' => 1500, // R$ 15,00
+        'purchased_at' => $now->toDateString(),
+    ]);
+
+    // Em "30 dias", tudo de hoje entra junto:
+    // Recebido = 20 + 10 = R$ 30,00 | Compras = R$ 15,00 | Lucro real = R$ 15,00 | A receber = R$ 60,00
+    Livewire::test('pages::reports.index')
+        ->set('period', 'last_30_days')
+        ->assertSeeText('Encomendas e contas a receber pela data de entrega; caixa e compras pela data do pagamento.')
+        ->assertSeeText('R$ 30,00')
+        ->assertSeeText('R$ 15,00')
+        ->assertSeeText('R$ 60,00')
+        ->set('period', 'last_month')
+        ->assertSeeText('R$ 0,00')
+        ->assertDontSeeText('R$ 60,00');
+});
+
 test('bakery settings can be updated', function () {
     Livewire::test('pages::settings.bakery')
         ->set('bakery_name', 'Ateliê Doce Lar')

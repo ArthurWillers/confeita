@@ -25,20 +25,22 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
      */
     private function periodRange(): array
     {
+        $now = now('America/Sao_Paulo');
+
         return match ($this->period) {
             'last_month' => [
-                now()->subMonthNoOverflow()->startOfMonth(),
-                now()->subMonthNoOverflow()->endOfMonth(),
+                $now->copy()->subMonthNoOverflow()->startOfMonth(),
+                $now->copy()->subMonthNoOverflow()->endOfMonth(),
                 'Mês passado',
             ],
             'last_30_days' => [
-                today()->subDays(29)->startOfDay(),
-                now()->endOfDay(),
+                $now->copy()->subDays(29)->startOfDay(),
+                $now->copy()->endOfDay(),
                 'Últimos 30 dias',
             ],
             default => [
-                now()->startOfMonth(),
-                now()->endOfMonth(),
+                $now->copy()->startOfMonth(),
+                $now->copy()->endOfMonth(),
                 'Este mês',
             ],
         };
@@ -175,7 +177,8 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
         $estimatedProfitCents = ($ordersWithCostCents - $estimatedCostCents) + $raffleNetCents;
 
         $purchasesOutCents = (int) IngredientPurchase::query()
-            ->whereBetween('purchased_at', [$rangeStart->toDateString(), $rangeEnd->toDateString()])
+            ->whereDate('purchased_at', '>=', $rangeStart->toDateString())
+            ->whereDate('purchased_at', '<=', $rangeEnd->toDateString())
             ->sum('total_paid_cents');
 
         $depositsReceivedCents = (int) Order::query()
@@ -205,6 +208,7 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
         $pendingDeposits = Order::query()
             ->with('customer')
             ->where('status', '!=', OrderStatus::Cancelled->value)
+            ->whereBetween('delivery_at', [$rangeStart, $rangeEnd])
             ->where('deposit_cents', '>', 0)
             ->whereNull('deposit_paid_at')
             ->orderBy('delivery_at')
@@ -215,6 +219,7 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
         $pendingBalances = Order::query()
             ->with('customer')
             ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Delivered->value])
+            ->whereBetween('delivery_at', [$rangeStart, $rangeEnd])
             ->whereNull('balance_paid_at')
             ->orderBy('delivery_at')
             ->get()
@@ -238,6 +243,8 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
 
         return [
             'periodLabel' => $periodLabel,
+            'rangeStartLabel' => $rangeStart->format('d/m/Y'),
+            'rangeEndLabel' => $rangeEnd->format('d/m/Y'),
             'orderSalesCents' => $orderSalesCents,
             'raffleSalesCents' => $raffleSalesCents,
             'rafflePrizeCostCents' => $rafflePrizeCostCents,
@@ -274,7 +281,9 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-2xl font-bold tracking-tight text-bakery-ink">Relatórios</h1>
-            <p class="text-xs font-medium text-bakery-muted">Período: {{ $periodLabel }}</p>
+            <p class="text-xs font-medium text-bakery-muted tabular-nums">
+                Período: {{ $periodLabel }} ({{ $rangeStartLabel }} a {{ $rangeEndLabel }}) · Encomendas e contas a receber pela data de entrega; caixa e compras pela data do pagamento.
+            </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 print:hidden">
