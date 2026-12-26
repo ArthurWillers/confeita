@@ -8,6 +8,8 @@ new #[Layout('layouts::app')] #[Title('Mais')] class extends Component {};
 ?>
 
 <div class="flex flex-col gap-3">
+    <x-pwa-install />
+
     <a
         href="{{ route('products.index') }}"
         wire:navigate

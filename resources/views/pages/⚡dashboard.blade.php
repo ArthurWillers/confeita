@@ -327,6 +327,8 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
         </section>
     @endif
 
+    <x-pwa-install :dismissible="true" />
+
     @if ($openRaffles->isNotEmpty())
         <section class="flex flex-col gap-2.5">
             <div class="flex items-center justify-between">

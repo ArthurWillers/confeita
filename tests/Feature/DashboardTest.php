@@ -75,3 +75,22 @@ test('dashboard shows today, tomorrow, pending deposits, pending balance, open r
         ->assertSeeText('Rifa do Mês')
         ->assertSeeText($expectedMonthSales); // active non-cancelled orders in month + paid raffle tickets
 });
+
+test('dashboard and more screens display pwa install prompt with android and iphone instructions', function () {
+    $user = User::factory()->create();
+    BakerySetting::factory()->create();
+    $this->actingAs($user);
+
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertSeeText('Instalar app no celular')
+        ->assertSeeText('Android (Chrome)')
+        ->assertSeeText('iPhone (Safari)')
+        ->assertSee('display-mode: standalone');
+
+    $this->get(route('more'))
+        ->assertOk()
+        ->assertSeeText('Instalar app no celular')
+        ->assertSeeText('Android (Chrome)')
+        ->assertSeeText('iPhone (Safari)');
+});
