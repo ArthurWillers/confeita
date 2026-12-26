@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\Raffle;
 use App\Models\RaffleTicket;
 use App\Services\OrderCapacityChecker;
+use App\Services\StockService;
 use App\Support\Money;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
@@ -16,7 +17,7 @@ use Livewire\Component;
 
 new #[Layout('layouts::app')] #[Title('Início')] class extends Component
 {
-    public function with(OrderCapacityChecker $capacityChecker): array
+    public function with(OrderCapacityChecker $capacityChecker, StockService $stock): array
     {
         $setting = BakerySetting::current();
 
@@ -95,6 +96,7 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
             'pendingDepositsCents' => (int) $pendingDepositOrders->sum('deposit_cents'),
             'pendingBalanceCents' => (int) $pendingBalanceOrders->sum(fn (Order $o): int => $o->remainingCents()),
             'openRaffles' => $openRaffles,
+            'lowStockAlerts' => $stock->lowStockAlerts()->take(5),
             'monthSalesCents' => $monthOrderSalesCents + $monthRaffleSalesCents,
             'money' => Money::class,
         ];
@@ -293,6 +295,36 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
                 </section>
             @endif
         </div>
+    @endif
+
+    @if ($lowStockAlerts->isNotEmpty())
+        <section class="flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-bakery-ink">Estoque precisando de atenção</h2>
+                <a href="{{ route('ingredients.index') }}" wire:navigate class="text-sm font-semibold text-bakery-accent hover:underline">
+                    Ver insumos
+                </a>
+            </div>
+            <div class="divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface">
+                @foreach ($lowStockAlerts as $alert)
+                    <a
+                        wire:key="home-stock-{{ $alert['ingredient']->id }}"
+                        href="{{ route('ingredients.index') }}"
+                        wire:navigate
+                        class="flex min-h-[52px] items-center justify-between gap-3 px-4 py-2.5 transition hover:bg-bakery-surface-muted"
+                    >
+                        <span class="truncate text-sm font-semibold text-bakery-ink">{{ $alert['ingredient']->name }}</span>
+                        @if ($alert['status'] === 'acabou')
+                            <span class="shrink-0 rounded-full bg-bakery-danger-soft px-2.5 py-0.5 text-xs font-bold text-bakery-danger">Acabou</span>
+                        @else
+                            <span class="shrink-0 rounded-full bg-bakery-warning-soft px-2.5 py-0.5 text-xs font-bold tabular-nums text-bakery-warning">
+                                Resta {{ \App\Models\Ingredient::formatQuantityWithUnit((float) $alert['ingredient']->stock_quantity, $alert['ingredient']->unit) }}
+                            </span>
+                        @endif
+                    </a>
+                @endforeach
+            </div>
+        </section>
     @endif
 
     @if ($openRaffles->isNotEmpty())

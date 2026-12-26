@@ -24,6 +24,8 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
 
     public string $package_price = '';
 
+    public string $min_stock_quantity = '';
+
     public bool $showForm = false;
 
     public bool $showAdjustModal = false;
@@ -65,6 +67,11 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
             ? (string) (int) $ingredient->package_quantity
             : str_replace('.', ',', (string) $ingredient->package_quantity);
         $this->package_price = Money::toInput($ingredient->package_price_cents);
+        $this->min_stock_quantity = $ingredient->min_stock_quantity !== null && $ingredient->min_stock_quantity > 0
+            ? (fmod((float) $ingredient->min_stock_quantity, 1.0) === 0.0
+                ? (string) (int) $ingredient->min_stock_quantity
+                : str_replace('.', ',', (string) $ingredient->min_stock_quantity))
+            : '';
         $this->showForm = true;
     }
 
@@ -103,12 +110,16 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
             return;
         }
 
+        $minStockRaw = trim($this->min_stock_quantity);
+        $minStock = $minStockRaw !== '' ? max(0.0, (float) str_replace(',', '.', $minStockRaw)) : null;
+
         $data = [
             'name' => trim($this->name),
             'kind' => $this->kind,
             'unit' => $this->unit,
             'package_quantity' => $normalizedQty,
             'package_price_cents' => $priceCents,
+            'min_stock_quantity' => $minStock !== null && $minStock > 0 ? $minStock : null,
         ];
 
         if ($this->editingId !== null) {
@@ -229,6 +240,7 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
         $this->unit = 'g';
         $this->package_quantity = '';
         $this->package_price = '';
+        $this->min_stock_quantity = '';
         $this->resetValidation();
     }
 
@@ -322,10 +334,11 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
                 <x-select wire:model="kind" label="Tipo" :options="$kindOptions" required />
             </div>
 
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <x-money-input wire:model="package_price" label="Preço da embalagem" required />
                 <flux:input wire:model="package_quantity" label="Quantidade na embalagem" placeholder="Ex: 395" inputmode="decimal" required />
                 <x-select wire:model="unit" label="Unidade" :options="$unitOptions" required />
+                <flux:input wire:model="min_stock_quantity" label="Avisar quando baixar de (opcional)" placeholder="Ex: 500" inputmode="decimal" />
             </div>
 
             <div class="flex flex-wrap items-center gap-3 pt-1">
@@ -399,16 +412,28 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
             </p>
         </div>
     @else
+        @php($alertsById = $lowStockAlerts->keyBy(fn (array $a): int => $a['ingredient']->id))
         <div class="divide-y divide-bakery-border overflow-hidden rounded-2xl border border-bakery-border bg-bakery-surface">
             @foreach ($ingredients as $item)
+                @php($itemAlert = $alertsById->get($item->id))
                 <div wire:key="ing-item-{{ $item->id }}" class="flex items-center justify-between gap-3 px-4 py-3.5">
                     <div class="min-w-0 flex-1">
-                        <p class="truncate text-base font-semibold text-bakery-ink">{{ $item->name }}</p>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <p class="truncate text-base font-semibold text-bakery-ink">{{ $item->name }}</p>
+                            @if ($itemAlert && $itemAlert['status'] === 'acabou')
+                                <span class="rounded-full bg-bakery-danger-soft px-2.5 py-0.5 text-xs font-bold text-bakery-danger">Acabou</span>
+                            @elseif ($itemAlert && $itemAlert['status'] === 'acabando')
+                                <span class="rounded-full bg-bakery-warning-soft px-2.5 py-0.5 text-xs font-bold text-bakery-warning">Acabando</span>
+                            @endif
+                        </div>
                         <p class="mt-0.5 text-sm tabular-nums text-bakery-muted">
                             {{ $item->packageSummary() }} ·
-                            <strong class="{{ $item->stock_quantity <= 0 ? 'text-bakery-warning' : 'text-bakery-ink' }}">
+                            <strong class="{{ $item->stock_quantity <= 0 ? 'text-bakery-danger' : 'text-bakery-ink' }}">
                                 Estoque: {{ \App\Models\Ingredient::formatQuantityWithUnit((float) $item->stock_quantity, $item->unit) }}
                             </strong>
+                            @if ($item->min_stock_quantity !== null && $item->min_stock_quantity > 0)
+                                · mínimo {{ \App\Models\Ingredient::formatQuantityWithUnit((float) $item->min_stock_quantity, $item->unit) }}
+                            @endif
                             @if ($item->recipe_ingredients_count > 0)
                                 · {{ $item->recipe_ingredients_count }} {{ $item->recipe_ingredients_count === 1 ? 'receita' : 'receitas' }}
                             @endif

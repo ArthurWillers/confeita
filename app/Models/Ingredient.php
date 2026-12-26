@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property float $package_quantity
  * @property int $package_price_cents
  * @property float $stock_quantity
+ * @property float|null $min_stock_quantity
  * @property bool $is_demo
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -31,6 +32,7 @@ use Illuminate\Support\Carbon;
     'package_quantity',
     'package_price_cents',
     'stock_quantity',
+    'min_stock_quantity',
     'is_demo',
 ])]
 class Ingredient extends Model
@@ -47,6 +49,7 @@ class Ingredient extends Model
             'package_quantity' => 'float',
             'package_price_cents' => 'integer',
             'stock_quantity' => 'float',
+            'min_stock_quantity' => 'float',
             'is_demo' => 'boolean',
         ];
     }

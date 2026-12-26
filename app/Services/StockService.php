@@ -142,11 +142,19 @@ class StockService
                 $recentUsage = (float) ($recentUsageById[$ingredient->id] ?? 0);
                 $stock = (float) $ingredient->stock_quantity;
 
-                if ($stock <= 0 && ($recentUsage > 0 || $ingredient->recipe_ingredients_count > 0)) {
+                if ($stock <= 0) {
                     return [
                         'ingredient' => $ingredient,
                         'recent_usage' => $recentUsage,
                         'status' => 'acabou',
+                    ];
+                }
+
+                if ($ingredient->min_stock_quantity !== null && $ingredient->min_stock_quantity > 0 && $stock <= (float) $ingredient->min_stock_quantity) {
+                    return [
+                        'ingredient' => $ingredient,
+                        'recent_usage' => $recentUsage,
+                        'status' => 'acabando',
                     ];
                 }
 

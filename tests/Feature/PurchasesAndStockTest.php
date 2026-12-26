@@ -206,3 +206,38 @@ test('acabou requires confirmation, allows undo restoring exact quantity, and do
     $alerts = app(StockService::class)->lowStockAlerts();
     expect($alerts->pluck('ingredient.id')->all())->not->toContain($acucar->id);
 });
+
+test('zero stock or below min_stock_quantity alerts even without recipes or orders, on ingredients page and dashboard', function () {
+    $leite = Ingredient::factory()->create([
+        'name' => 'Leite Integral',
+        'unit' => 'ml',
+        'stock_quantity' => 0,
+        'min_stock_quantity' => null,
+    ]);
+
+    $cacau = Ingredient::factory()->create([
+        'name' => 'Cacau em Pó',
+        'unit' => 'g',
+        'stock_quantity' => 400,
+        'min_stock_quantity' => 500,
+    ]);
+
+    $alerts = app(StockService::class)->lowStockAlerts()->keyBy(fn (array $a): int => $a['ingredient']->id);
+
+    expect($alerts->has($leite->id))->toBeTrue()
+        ->and($alerts->get($leite->id)['status'])->toBe('acabou')
+        ->and($alerts->has($cacau->id))->toBeTrue()
+        ->and($alerts->get($cacau->id)['status'])->toBe('acabando');
+
+    Livewire::test('pages::ingredients.index')
+        ->assertSeeText('Leite Integral')
+        ->assertSeeText('Acabou')
+        ->assertSeeText('Cacau em Pó')
+        ->assertSeeText('Acabando');
+
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertSeeText('Estoque precisando de atenção')
+        ->assertSeeText('Leite Integral')
+        ->assertSeeText('Cacau em Pó');
+});
