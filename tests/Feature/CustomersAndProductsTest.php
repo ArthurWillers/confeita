@@ -51,7 +51,7 @@ test('can create a product with recipe ingredients and calculate cost', function
             ['name' => 'Cenoura e ovos', 'quantity_label' => '1 receita', 'cost' => '8,00'],
             ['name' => 'Calda de chocolate', 'quantity_label' => '1 calda', 'cost' => '10,00'],
         ])
-        ->assertSeeText('Custa R$ 25,00 para fazer, você vende por R$ 60,00, sobra R$ 35,00 (58% de lucro).')
+        ->assertSeeText('Custa R$ 25,00 para fazer, você vende por R$ 60,00 e sobra R$ 35,00 (+140% em cima do custo).')
         ->call('save')
         ->assertHasNoErrors()
         ->assertRedirect(route('products.index'));
@@ -99,5 +99,5 @@ test('changing recipe yield recalculates unit cost and suggested price live', fu
         ->set('yield_quantity', '2')
         ->assertSeeText('Custa R$ 12,50 para fazer')
         ->assertSeeText('Receita inteira: R$ 25,00 ÷ 2 unidades = R$ 12,50 por unidade.')
-        ->assertSeeText('Preço sugerido por unidade (100%): R$ 25,00');
+        ->assertSeeText('Sugerido com +100% em cima do custo: R$ 25,00');
 });

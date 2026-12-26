@@ -65,8 +65,11 @@ test('recipe of 25 reais yielding 2 units costs 12,50 and suggests 25,00 at 100 
 
     expect($one['unit_cost_cents'])->toBe(2500)
         ->and($one['suggested_price_cents'])->toBe(5000)
+        ->and($one['markup_percent'])->toBe(100)
         ->and($two['unit_cost_cents'])->toBe(1250)
         ->and($two['suggested_price_cents'])->toBe(2500)
+        ->and($two['markup_percent'])->toBe(300)
         ->and($twelve['unit_cost_cents'])->toBe(250)
-        ->and($twelve['suggested_price_cents'])->toBe(500);
+        ->and($twelve['suggested_price_cents'])->toBe(500)
+        ->and($twelve['markup_percent'])->toBe(100);
 });

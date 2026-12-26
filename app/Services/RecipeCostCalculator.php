@@ -14,6 +14,7 @@ class RecipeCostCalculator
      *     unit_cost_cents: int,
      *     price_cents: int,
      *     profit_cents: int,
+     *     markup_percent: int,
      *     profit_margin_percent: int,
      *     suggested_price_cents: int
      * }
@@ -47,6 +48,7 @@ class RecipeCostCalculator
      *     unit_cost_cents: int,
      *     price_cents: int,
      *     profit_cents: int,
+     *     markup_percent: int,
      *     profit_margin_percent: int,
      *     suggested_price_cents: int
      * }
@@ -64,6 +66,9 @@ class RecipeCostCalculator
         $yield = max(1, $yieldQty);
         $unitCostCents = (int) round($batchCostCents / $yield);
         $profitCents = $salePriceCents - $unitCostCents;
+        $markupPercent = $unitCostCents > 0
+            ? (int) round(($profitCents / $unitCostCents) * 100)
+            : 0;
         $profitMarginPercent = $salePriceCents > 0
             ? (int) round(($profitCents / $salePriceCents) * 100)
             : 0;
@@ -75,6 +80,7 @@ class RecipeCostCalculator
             'unit_cost_cents' => $unitCostCents,
             'price_cents' => $salePriceCents,
             'profit_cents' => $profitCents,
+            'markup_percent' => $markupPercent,
             'profit_margin_percent' => $profitMarginPercent,
             'suggested_price_cents' => $suggestedPriceCents,
         ];

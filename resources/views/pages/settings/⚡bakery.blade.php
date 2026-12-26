@@ -227,7 +227,7 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
 
         <div class="grid grid-cols-2 gap-3">
             <flux:input wire:model="daily_order_limit" label="Limite por dia" type="number" min="1" max="100" inputmode="numeric" />
-            <flux:input wire:model="default_margin_percent" label="Margem sugerida (%)" type="number" min="0" max="1000" inputmode="numeric" />
+            <flux:input wire:model="default_margin_percent" label="Acréscimo padrão sobre o custo (%)" type="number" min="0" max="1000" inputmode="numeric" />
         </div>
 
         <flux:field>
