@@ -21,10 +21,12 @@ class RecipeCostCalculator
     public function calculate(Product $product, ?int $marginPercent = null): array
     {
         $ingredients = $product->relationLoaded('ingredients')
-            ? $product->ingredients
-            : $product->ingredients()->get();
+            ? $product->ingredients->loadMissing('ingredient')
+            : $product->ingredients()->with('ingredient')->get();
 
-        $costs = $ingredients->pluck('cost_cents')->all();
+        $costs = $ingredients
+            ->map(fn ($line): int => $line->effectiveCostCents())
+            ->all();
         $margin = $marginPercent ?? BakerySetting::current()->default_margin_percent;
 
         return $this->calculateFromValues(

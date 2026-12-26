@@ -31,6 +31,7 @@ Route::middleware(['auth', 'verified', 'onboarded'])->group(function () {
     Route::livewire('produtos', 'pages::products.index')->name('products.index');
     Route::livewire('produtos/novo', 'pages::products.form')->name('products.create');
     Route::livewire('produtos/{product}/editar', 'pages::products.form')->name('products.edit');
+    Route::livewire('insumos', 'pages::ingredients.index')->name('ingredients.index');
 
     Route::livewire('rifas', 'pages::raffles.index')->name('raffles.index');
     Route::livewire('rifas/{raffle}', 'pages::raffles.show')->name('raffles.show');

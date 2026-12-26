@@ -7,7 +7,7 @@
         ['label' => 'Encomendas', 'route' => 'orders.index', 'pattern' => 'orders.*', 'icon' => 'calendar-days'],
         ['label' => 'Clientes', 'route' => 'customers.index', 'pattern' => 'customers.*', 'icon' => 'users'],
         ['label' => 'Rifa', 'route' => 'raffles.index', 'pattern' => 'raffles.*', 'icon' => 'ticket'],
-        ['label' => 'Mais', 'route' => 'more', 'pattern' => 'more|products.*|menu.*|reports.*|bakery.settings|profile.edit|security.edit', 'icon' => 'squares-2x2'],
+        ['label' => 'Mais', 'route' => 'more', 'pattern' => 'more|products.*|ingredients.*|menu.*|reports.*|bakery.settings|profile.edit|security.edit', 'icon' => 'squares-2x2'],
     ];
 @endphp
 
