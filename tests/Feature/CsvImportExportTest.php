@@ -72,3 +72,51 @@ test('csv imports ingredients, products and recipes and exports templates and ba
         ->call('exportCurrent')
         ->assertFileDownloaded();
 });
+
+test('csv detects duplicates inside the same file, across reimports, and matches recipes ignoring accents and case', function () {
+    $service = new CsvCatalogService;
+
+    // 1. Dois clientes idênticos no mesmo arquivo: só 1 entra
+    $dupCustomers = implode("\n", [
+        'nome;whatsapp;observacoes;aniversario',
+        'Carlos Silva;11988881111;;',
+        'Carlos Silva;11988881111;;',
+    ]);
+    $preview = $service->preview('customers', $dupCustomers);
+    expect($preview['valid_count'])->toBe(1)
+        ->and($preview['duplicate_count'])->toBe(1)
+        ->and($preview['rows'][1]['in_file_duplicate'])->toBeTrue();
+
+    $service->commit('customers', $preview['rows'], updateDuplicates: true);
+    expect(Customer::query()->where('phone', '11988881111')->count())->toBe(1);
+
+    // 2. Reimportar insumo e produto existentes detecta como duplicado (mesmo sem acento/caixa diferente)
+    $ingCsv = "nome;unidade;quantidade_embalagem;preco_embalagem\nAçúcar refinado;g;1000;6,00";
+    $ingFirst = $service->preview('ingredients', $ingCsv);
+    $service->commit('ingredients', $ingFirst['rows']);
+    $ingSecond = $service->preview('ingredients', "nome;unidade;quantidade_embalagem;preco_embalagem\nacucar refinado;g;1000;6,50");
+    expect($ingSecond['valid_count'])->toBe(0)
+        ->and($ingSecond['duplicate_count'])->toBe(1);
+
+    $prodCsv = "nome;categoria;descricao;preco;unidade;disponibilidade;prazo_dias;embalagem;energia;rendimento\nBolo de fubá;Bolos;;45,00;un;disponivel;1;0;0;1";
+    $prodFirst = $service->preview('products', $prodCsv);
+    $service->commit('products', $prodFirst['rows']);
+    $prodSecond = $service->preview('products', "nome;categoria;descricao;preco;unidade;disponibilidade;prazo_dias;embalagem;energia;rendimento\nBOLO DE FUBA;Bolos;;45,00;un;disponivel;1;0;0;1");
+    expect($prodSecond['valid_count'])->toBe(0)
+        ->and($prodSecond['duplicate_count'])->toBe(1);
+
+    // 3. Receita encontra produto e insumo ignorando acentos e caixa
+    $recCsv = "produto;insumo;quantidade_usada;custo_avulso\nbolo de fuba;acucar refinado;250;";
+    $recPreview = $service->preview('recipes', $recCsv);
+    expect($recPreview['valid_count'])->toBe(1)
+        ->and($recPreview['error_count'])->toBe(0);
+    $service->commit('recipes', $recPreview['rows']);
+
+    // Reimportar a mesma receita detecta como duplicado e não duplica
+    $recSecond = $service->preview('recipes', $recCsv);
+    expect($recSecond['valid_count'])->toBe(0)
+        ->and($recSecond['duplicate_count'])->toBe(1);
+    $service->commit('recipes', $recSecond['rows']);
+
+    expect(Product::query()->where('name', 'Bolo de fubá')->firstOrFail()->ingredients()->count())->toBe(1);
+});

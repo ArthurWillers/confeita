@@ -13,6 +13,7 @@ use App\Models\RecipeIngredient;
 use App\Support\Money;
 use App\Support\Phone;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class CsvCatalogService
 {
@@ -140,6 +141,8 @@ class CsvCatalogService
         $existingCustomers = $type === 'customers' ? Customer::query()->get() : collect();
         $existingIngredients = in_array($type, ['ingredients', 'recipes'], true) ? Ingredient::query()->get() : collect();
         $existingProducts = in_array($type, ['products', 'recipes'], true) ? Product::query()->with('ingredients')->get() : collect();
+        /** @var array<string, int> $seenKeys */
+        $seenKeys = [];
 
         foreach ($parsed as $entry) {
             $line = $entry['line'];
@@ -156,9 +159,32 @@ class CsvCatalogService
                     'summary' => '',
                     'message' => 'Tipo de importação inválido.',
                     'existing_id' => null,
+                    'in_file_duplicate' => false,
+                    'dedupe_keys' => [],
                     'payload' => [],
                 ],
             };
+
+            if ($result['status'] !== 'error' && ! empty($result['dedupe_keys'])) {
+                $firstSeenLine = null;
+                foreach ($result['dedupe_keys'] as $dedupeKey) {
+                    if (isset($seenKeys[$dedupeKey])) {
+                        $firstSeenLine = $seenKeys[$dedupeKey];
+                        break;
+                    }
+                }
+
+                if ($firstSeenLine !== null) {
+                    $result['status'] = 'duplicate';
+                    $result['existing_id'] = null;
+                    $result['in_file_duplicate'] = true;
+                    $result['message'] = "Linha repetida no próprio arquivo CSV (já apareceu na linha {$firstSeenLine}). Será ignorada.";
+                } else {
+                    foreach ($result['dedupe_keys'] as $dedupeKey) {
+                        $seenKeys[$dedupeKey] = $line;
+                    }
+                }
+            }
 
             $rows[] = $result;
             match ($result['status']) {
@@ -188,6 +214,12 @@ class CsvCatalogService
 
         foreach ($previewRows as $row) {
             if ($row['status'] === 'error') {
+                $skipped++;
+
+                continue;
+            }
+
+            if (! empty($row['in_file_duplicate'])) {
                 $skipped++;
 
                 continue;
@@ -245,14 +277,18 @@ class CsvCatalogService
         }
 
         $digits = Phone::digits($phone);
-        $nameKey = mb_strtolower($name);
+        $nameKey = $this->normalizeKey($name);
+        $dedupeKeys = array_filter([
+            $digits !== '' ? 'phone:'.$digits : null,
+            'name:'.$nameKey,
+        ]);
 
         $match = $existing->first(function (Customer $c) use ($digits, $nameKey): bool {
             if ($digits !== '' && Phone::digits($c->phone) === $digits) {
                 return true;
             }
 
-            return mb_strtolower(trim($c->name)) === $nameKey;
+            return $this->normalizeKey($c->name) === $nameKey;
         });
 
         $payload = [
@@ -269,6 +305,8 @@ class CsvCatalogService
                 'summary' => $name.($phone !== '' ? ' · '.Phone::format($phone) : ''),
                 'message' => "Já existe cliente parecido ({$match->name}). Não será apagado.",
                 'existing_id' => $match->id,
+                'in_file_duplicate' => false,
+                'dedupe_keys' => array_values($dedupeKeys),
                 'payload' => $payload,
             ];
         }
@@ -279,6 +317,8 @@ class CsvCatalogService
             'summary' => $name.($phone !== '' ? ' · '.Phone::format($phone) : ''),
             'message' => 'Pronto para cadastrar.',
             'existing_id' => null,
+            'in_file_duplicate' => false,
+            'dedupe_keys' => array_values($dedupeKeys),
             'payload' => $payload,
         ];
     }
@@ -307,7 +347,8 @@ class CsvCatalogService
             return ['line' => $line, 'status' => 'error', 'summary' => $name, 'message' => 'Informe quantidade e preço da embalagem maiores que zero.', 'existing_id' => null, 'payload' => []];
         }
 
-        $match = $existing->first(fn (Ingredient $i): bool => mb_strtolower(trim($i->name)) === mb_strtolower($name));
+        $nameKey = $this->normalizeKey($name);
+        $match = $existing->first(fn (Ingredient $i): bool => $this->normalizeKey($i->name) === $nameKey);
         $payload = [
             'name' => $name,
             'unit' => $unit,
@@ -324,6 +365,8 @@ class CsvCatalogService
                 'summary' => $summary,
                 'message' => "Insumo \"{$match->name}\" já cadastrado.",
                 'existing_id' => $match->id,
+                'in_file_duplicate' => false,
+                'dedupe_keys' => ['name:'.$nameKey],
                 'payload' => $payload,
             ];
         }
@@ -334,6 +377,8 @@ class CsvCatalogService
             'summary' => $summary,
             'message' => 'Pronto para cadastrar.',
             'existing_id' => null,
+            'in_file_duplicate' => false,
+            'dedupe_keys' => ['name:'.$nameKey],
             'payload' => $payload,
         ];
     }
@@ -380,7 +425,8 @@ class CsvCatalogService
             'is_active' => true,
         ];
 
-        $match = $existing->first(fn (Product $p): bool => mb_strtolower(trim($p->name)) === mb_strtolower($name));
+        $nameKey = $this->normalizeKey($name);
+        $match = $existing->first(fn (Product $p): bool => $this->normalizeKey($p->name) === $nameKey);
         $summary = "{$name} · ".Money::format($priceCents)." / {$unit}";
 
         if ($match !== null) {
@@ -390,6 +436,8 @@ class CsvCatalogService
                 'summary' => $summary,
                 'message' => "Produto \"{$match->name}\" já cadastrado.",
                 'existing_id' => $match->id,
+                'in_file_duplicate' => false,
+                'dedupe_keys' => ['name:'.$nameKey],
                 'payload' => $payload,
             ];
         }
@@ -400,6 +448,8 @@ class CsvCatalogService
             'summary' => $summary,
             'message' => 'Pronto para cadastrar.',
             'existing_id' => null,
+            'in_file_duplicate' => false,
+            'dedupe_keys' => ['name:'.$nameKey],
             'payload' => $payload,
         ];
     }
@@ -421,19 +471,21 @@ class CsvCatalogService
             return ['line' => $line, 'status' => 'error', 'summary' => "{$productName} / {$ingName}", 'message' => 'Informe "produto" e "insumo".', 'existing_id' => null, 'payload' => []];
         }
 
+        $productKey = $this->normalizeKey($productName);
         /** @var Product|null $product */
-        $product = $products->first(fn (Product $p): bool => mb_strtolower(trim($p->name)) === mb_strtolower($productName));
+        $product = $products->first(fn (Product $p): bool => $this->normalizeKey($p->name) === $productKey);
         if ($product === null) {
-            return ['line' => $line, 'status' => 'error', 'summary' => "{$productName} · {$ingName}", 'message' => "Produto \"{$productName}\" não encontrado. Importe os produtos primeiro.", 'existing_id' => null, 'payload' => []];
+            return ['line' => $line, 'status' => 'error', 'summary' => "{$productName} · {$ingName}", 'message' => "Produto \"{$productName}\" não encontrado. Importe os produtos primeiro.", 'existing_id' => null, 'in_file_duplicate' => false, 'dedupe_keys' => [], 'payload' => []];
         }
 
+        $ingKey = $this->normalizeKey($ingName);
         /** @var Ingredient|null $catalog */
-        $catalog = $ingredients->first(fn (Ingredient $i): bool => mb_strtolower(trim($i->name)) === mb_strtolower($ingName));
+        $catalog = $ingredients->first(fn (Ingredient $i): bool => $this->normalizeKey($i->name) === $ingKey);
 
         if ($catalog !== null) {
             $qty = (float) str_replace(',', '.', $qtyRaw);
             if ($qty <= 0) {
-                return ['line' => $line, 'status' => 'error', 'summary' => "{$product->name} · {$catalog->name}", 'message' => "Informe a quantidade numérica em {$catalog->unit}.", 'existing_id' => null, 'payload' => []];
+                return ['line' => $line, 'status' => 'error', 'summary' => "{$product->name} · {$catalog->name}", 'message' => "Informe a quantidade numérica em {$catalog->unit}.", 'existing_id' => null, 'in_file_duplicate' => false, 'dedupe_keys' => [], 'payload' => []];
             }
 
             $payload = [
@@ -457,14 +509,15 @@ class CsvCatalogService
             ];
         }
 
-        $existingLine = $product->ingredients->first(function (RecipeIngredient $ri) use ($catalog, $ingName): bool {
+        $existingLine = $product->ingredients->first(function (RecipeIngredient $ri) use ($catalog, $ingKey): bool {
             if ($catalog !== null && $ri->ingredient_id === $catalog->id) {
                 return true;
             }
 
-            return mb_strtolower(trim($ri->name)) === mb_strtolower($ingName);
+            return $this->normalizeKey($ri->name) === $ingKey;
         });
 
+        $dedupeKey = 'recipe:'.$product->id.':'.($catalog !== null ? 'id-'.$catalog->id : 'name-'.$ingKey);
         $summary = "{$product->name} ← {$payload['name']} ({$payload['quantity_label']} · ".Money::format($payload['cost_cents']).')';
 
         if ($existingLine !== null) {
@@ -474,6 +527,8 @@ class CsvCatalogService
                 'summary' => $summary,
                 'message' => 'Este ingrediente já está na receita deste produto.',
                 'existing_id' => $existingLine->id,
+                'in_file_duplicate' => false,
+                'dedupe_keys' => [$dedupeKey],
                 'payload' => $payload,
             ];
         }
@@ -484,6 +539,8 @@ class CsvCatalogService
             'summary' => $summary,
             'message' => $catalog !== null ? 'Vinculado ao insumo cadastrado.' : 'Item avulso na receita.',
             'existing_id' => null,
+            'in_file_duplicate' => false,
+            'dedupe_keys' => [$dedupeKey],
             'payload' => $payload,
         ];
     }
@@ -612,5 +669,12 @@ class CsvCatalogService
         }
 
         return $result;
+    }
+
+    private function normalizeKey(string $value): string
+    {
+        $ascii = Str::ascii(trim($value));
+
+        return mb_strtolower(preg_replace('/\s+/', ' ', $ascii) ?? '');
     }
 }
