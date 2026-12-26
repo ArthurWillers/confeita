@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\StockService;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -173,4 +174,35 @@ test('price analyzer compares suppliers per kg/liter/unit, tracks variation, and
         ->assertSeeText('Onde é mais barato')
         ->assertSeeText('Leite condensado mais barato em Mercado Barato: R$ 6,00 por un')
         ->assertSeeText('+50%');
+});
+
+test('acabou requires confirmation, allows undo restoring exact quantity, and does not trigger false low-stock alert', function () {
+    $acucar = Ingredient::factory()->create([
+        'name' => 'Açúcar refinado',
+        'unit' => 'g',
+        'package_quantity' => 1000,
+        'package_price_cents' => 600,
+        'stock_quantity' => 2750,
+    ]);
+
+    $component = Livewire::test('pages::ingredients.index')
+        ->call('requestOutOfStock', $acucar->id)
+        ->assertSet('showOutOfStockModal', true);
+
+    // Ainda não zerou antes de confirmar
+    expect((float) $acucar->fresh()->stock_quantity)->toBe(2750.0);
+
+    $component->call('confirmOutOfStock')
+        ->assertSet('showOutOfStockModal', false)
+        ->assertSeeText('Desfazer');
+
+    expect((float) $acucar->fresh()->stock_quantity)->toBe(0.0);
+
+    $component->call('undoOutOfStock');
+
+    expect((float) $acucar->fresh()->stock_quantity)->toBe(2750.0);
+
+    // 2.750g cheio não pode aparecer como "acabando" por causa do out_of_stock desfeito
+    $alerts = app(StockService::class)->lowStockAlerts();
+    expect($alerts->pluck('ingredient.id')->all())->not->toContain($acucar->id);
 });

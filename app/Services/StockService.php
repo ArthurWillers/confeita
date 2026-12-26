@@ -71,18 +71,36 @@ class StockService
         return $movements;
     }
 
-    public function markOutOfStock(Ingredient $ingredient): void
+    public function markOutOfStock(Ingredient $ingredient): StockMovement
     {
         $previous = (float) $ingredient->stock_quantity;
         $ingredient->update(['stock_quantity' => 0]);
 
-        StockMovement::query()->create([
+        return StockMovement::query()->create([
             'ingredient_id' => $ingredient->id,
             'type' => 'out_of_stock',
             'quantity_delta' => -$previous,
             'reason' => 'acabou',
             'notes' => 'Marcado como acabou',
         ]);
+    }
+
+    public function undoOutOfStock(int $movementId): bool
+    {
+        $movement = StockMovement::query()
+            ->with('ingredient')
+            ->where('type', 'out_of_stock')
+            ->find($movementId);
+
+        if ($movement === null || $movement->ingredient === null) {
+            return false;
+        }
+
+        $restored = round((float) $movement->ingredient->stock_quantity + abs((float) $movement->quantity_delta), 2);
+        $movement->ingredient->update(['stock_quantity' => $restored]);
+        $movement->delete();
+
+        return true;
     }
 
     public function adjust(Ingredient $ingredient, float $newQuantity, string $reason, ?string $notes = null): void
@@ -109,6 +127,7 @@ class StockService
     public function lowStockAlerts(): Collection
     {
         $recentUsageById = StockMovement::query()
+            ->where('type', 'production')
             ->where('quantity_delta', '<', 0)
             ->where('created_at', '>=', now()->subDays(14))
             ->selectRaw('ingredient_id, SUM(ABS(quantity_delta)) as total_used')
@@ -131,7 +150,8 @@ class StockService
                     ];
                 }
 
-                if ($recentUsage > 0 && $stock < $recentUsage) {
+                // Menos de 7 dias de estoque no ritmo de produção dos últimos 14 dias
+                if ($recentUsage > 0 && $stock < ($recentUsage / 2)) {
                     return [
                         'ingredient' => $ingredient,
                         'recent_usage' => $recentUsage,

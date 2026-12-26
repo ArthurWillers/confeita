@@ -40,6 +40,14 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
 
     public string $shoppingListDraft = '';
 
+    public bool $showOutOfStockModal = false;
+
+    public ?int $outOfStockId = null;
+
+    public ?int $undoMovementId = null;
+
+    public string $undoLabel = '';
+
     public function startCreate(): void
     {
         $this->resetForm();
@@ -127,15 +135,47 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
         session()->flash('status', 'Insumo removido.');
     }
 
-    public function markOutOfStock(int $ingredientId, StockService $stock): void
+    public function requestOutOfStock(int $ingredientId): void
     {
         $ingredient = Ingredient::query()->find($ingredientId);
-        if ($ingredient === null) {
+        if ($ingredient === null || $ingredient->stock_quantity <= 0) {
             return;
         }
 
-        $stock->markOutOfStock($ingredient);
-        session()->flash('status', "{$ingredient->name} marcado como acabou.");
+        $this->outOfStockId = $ingredient->id;
+        $this->showOutOfStockModal = true;
+    }
+
+    public function confirmOutOfStock(StockService $stock): void
+    {
+        $ingredient = $this->outOfStockId ? Ingredient::query()->find($this->outOfStockId) : null;
+        if ($ingredient === null) {
+            $this->reset(['showOutOfStockModal', 'outOfStockId']);
+
+            return;
+        }
+
+        $previousLabel = Ingredient::formatQuantityWithUnit((float) $ingredient->stock_quantity, $ingredient->unit);
+        $movement = $stock->markOutOfStock($ingredient);
+
+        $this->undoMovementId = $movement->id;
+        $this->undoLabel = "{$ingredient->name} ({$previousLabel})";
+        $this->reset(['showOutOfStockModal', 'outOfStockId']);
+    }
+
+    public function undoOutOfStock(StockService $stock): void
+    {
+        if ($this->undoMovementId !== null) {
+            $stock->undoOutOfStock($this->undoMovementId);
+        }
+
+        $this->reset(['undoMovementId', 'undoLabel']);
+    }
+
+    public function markOutOfStock(int $ingredientId, StockService $stock): void
+    {
+        $this->outOfStockId = $ingredientId;
+        $this->confirmOutOfStock($stock);
     }
 
     public function openAdjustModal(int $ingredientId): void
@@ -204,6 +244,7 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
         }
 
         $adjustingIngredient = $this->adjustingId ? Ingredient::query()->find($this->adjustingId) : null;
+        $outOfStockIngredient = $this->outOfStockId ? Ingredient::query()->find($this->outOfStockId) : null;
 
         return [
             'ingredients' => $query->get(),
@@ -211,6 +252,7 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
             'kindOptions' => Ingredient::kindOptions(),
             'adjustmentReasons' => StockMovement::adjustmentReasons(),
             'adjustingIngredient' => $adjustingIngredient,
+            'outOfStockIngredient' => $outOfStockIngredient,
             'lowStockAlerts' => $stock->lowStockAlerts(),
             'weeklyShoppingList' => $stock->weeklyShoppingList(),
             'shoppingList' => $stock->shoppingList(),
@@ -251,6 +293,21 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
             </div>
         @endif
     </div>
+
+    @if ($undoMovementId !== null)
+        <div role="status" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-bakery-warning/40 bg-bakery-warning-soft px-4 py-3 text-sm text-bakery-warning">
+            <span class="font-semibold">
+                Estoque de {{ $undoLabel }} foi zerado.
+            </span>
+            <button
+                type="button"
+                wire:click="undoOutOfStock"
+                class="min-h-[36px] rounded-lg bg-bakery-ink px-3.5 text-xs font-bold text-white"
+            >
+                Desfazer
+            </button>
+        </div>
+    @endif
 
     @if ($showForm)
         <form wire:submit="save" class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
@@ -362,7 +419,7 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
                             <flux:button
                                 type="button"
                                 size="sm"
-                                wire:click="markOutOfStock({{ $item->id }})"
+                                wire:click="requestOutOfStock({{ $item->id }})"
                                 class="!text-bakery-warning font-semibold"
                             >
                                 Acabou
@@ -464,6 +521,27 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
                     <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-5" />
                     Abrir no WhatsApp
                 </a>
+            </div>
+        </div>
+    </flux:modal>
+
+    <flux:modal wire:model="showOutOfStockModal" class="w-full max-w-md">
+        <div class="flex flex-col gap-4">
+            <h2 class="text-lg font-bold text-bakery-ink">Marcar como acabou?</h2>
+            @if ($outOfStockIngredient)
+                <p class="text-sm text-bakery-muted">
+                    Zerar estoque de <strong>{{ $outOfStockIngredient->name }}</strong>
+                    ({{ \App\Models\Ingredient::formatQuantityWithUnit((float) $outOfStockIngredient->stock_quantity, $outOfStockIngredient->unit) }})?
+                    Você poderá desfazer logo em seguida se clicar por engano.
+                </p>
+            @endif
+            <div class="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <flux:button type="button" wire:click="$set('showOutOfStockModal', false)" class="font-semibold">
+                    Cancelar
+                </flux:button>
+                <flux:button type="button" wire:click="confirmOutOfStock" variant="danger" class="font-semibold">
+                    Zerar estoque
+                </flux:button>
             </div>
         </div>
     </flux:modal>
