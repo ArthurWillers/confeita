@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Storage;
 /**
  * @property int $id
  * @property string $name
+ * @property string|null $category
  * @property string|null $description
  * @property string|null $photo_path
  * @property int $price_cents
@@ -33,6 +34,7 @@ use Illuminate\Support\Facades\Storage;
  */
 #[Fillable([
     'name',
+    'category',
     'description',
     'photo_path',
     'price_cents',
@@ -83,5 +85,22 @@ class Product extends Model
         }
 
         return Storage::disk('public')->url($this->photo_path);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function categoryOptions(): array
+    {
+        return [
+            '' => 'Sem categoria',
+            'Bolos' => 'Bolos',
+            'Doces' => 'Doces e brigadeiros',
+            'Tortas' => 'Tortas',
+            'Salgados' => 'Salgados',
+            'Sobremesas' => 'Sobremesas',
+            'Kits festa' => 'Kits festa',
+            'Outros' => 'Outros',
+        ];
     }
 }

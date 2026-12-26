@@ -23,6 +23,8 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
 
     public string $name = '';
 
+    public string $category = '';
+
     public string $description = '';
 
     public string $price = '';
@@ -58,6 +60,7 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
             $product->load('ingredients.ingredient');
             $this->product = $product;
             $this->name = $product->name;
+            $this->category = $product->category ?? '';
             $this->description = $product->description ?? '';
             $this->price = Money::toInput($product->price_cents);
             $this->unit = $product->unit->value;
@@ -189,6 +192,7 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
     {
         $this->validate([
             'name' => ['required', 'string', 'max:120'],
+            'category' => ['nullable', 'string', 'max:60'],
             'description' => ['nullable', 'string', 'max:280'],
             'price' => ['required', 'string'],
             'unit' => ['required', 'in:un,kg,cento'],
@@ -204,6 +208,7 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
 
         $data = [
             'name' => trim($this->name),
+            'category' => trim($this->category) !== '' ? trim($this->category) : null,
             'description' => trim($this->description) !== '' ? trim($this->description) : null,
             'price_cents' => max(0, Money::parseToCents($this->price)),
             'unit' => $this->unit,
@@ -306,6 +311,7 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
             'summary' => $this->costSummary($calculator),
             'money' => Money::class,
             'unitOptions' => ProductUnit::options(),
+            'categoryOptions' => Product::categoryOptions(),
             'availabilityOptions' => ProductAvailability::options(),
             'catalogOptions' => $catalogOptions,
             'catalogById' => $catalog->keyBy('id'),
@@ -327,7 +333,10 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
 
         <x-photo-upload wire:model="photo" :file="$photo" :existing-url="$existingPhotoUrl" label="Foto do produto (opcional)" />
 
-        <flux:input wire:model="name" label="Nome do produto" placeholder="Ex: Bolo de chocolate" required />
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <flux:input wire:model="name" label="Nome do produto" placeholder="Ex: Bolo de chocolate" required />
+            <x-select wire:model="category" label="Categoria (sai no cardápio)" :options="$categoryOptions" />
+        </div>
         <flux:textarea wire:model="description" label="Descrição curta (sai no cardápio)" rows="2" placeholder="Ex: Massa fofinha com recheio cremoso de brigadeiro." />
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">

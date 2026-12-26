@@ -28,6 +28,8 @@ class GenerateMenuPdf implements ShouldQueue
         $products = Product::query()
             ->where('is_active', true)
             ->where('availability', ProductAvailability::Available->value)
+            ->orderByRaw("CASE WHEN category IS NULL OR category = '' THEN 1 ELSE 0 END")
+            ->orderBy('category')
             ->orderBy('name')
             ->get()
             ->map(function (Product $product): array {
@@ -43,15 +45,20 @@ class GenerateMenuPdf implements ShouldQueue
 
                 return [
                     'product' => $product,
+                    'category' => filled($product->category) ? $product->category : 'Cardápio',
                     'price' => Money::format($product->price_cents),
                     'photo_uri' => $photoUri,
                 ];
             });
 
+        $groupedProducts = $products->groupBy('category');
+        $generatedNow = now('America/Sao_Paulo');
+
         $pdf = Pdf::loadView('pdf.menu', [
             'setting' => $setting,
             'products' => $products,
-            'generatedAt' => now('America/Sao_Paulo')->format('d/m/Y \à\s H:i'),
+            'groupedProducts' => $groupedProducts,
+            'generatedAt' => $generatedNow->format('d/m/Y \à\s H:i'),
         ])->setPaper([0, 0, 390, 780], 'portrait');
 
         $path = 'cardapio.pdf';
@@ -59,7 +66,7 @@ class GenerateMenuPdf implements ShouldQueue
 
         $setting->update([
             'menu_pdf_path' => $path,
-            'menu_pdf_generated_at' => now(),
+            'menu_pdf_generated_at' => $generatedNow,
             'menu_pdf_status' => 'ready',
         ]);
     }

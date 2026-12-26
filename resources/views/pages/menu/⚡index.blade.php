@@ -5,6 +5,8 @@ use App\Jobs\GenerateMenuPdf;
 use App\Models\BakerySetting;
 use App\Models\Product;
 use App\Support\Money;
+use App\Support\Phone;
+use App\Support\PixKeyValidator;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -24,16 +26,30 @@ new #[Layout('layouts::app')] #[Title('Cardápio em PDF')] class extends Compone
         $products = Product::query()
             ->where('is_active', true)
             ->where('availability', ProductAvailability::Available->value)
+            ->orderByRaw("CASE WHEN category IS NULL OR category = '' THEN 1 ELSE 0 END")
+            ->orderBy('category')
             ->orderBy('name')
             ->get();
+
+        $groupedProducts = $products->groupBy(fn (Product $product): string => filled($product->category) ? (string) $product->category : 'Cardápio');
 
         $hasFile = $setting->menu_pdf_path !== null
             && Storage::disk('public')->exists($setting->menu_pdf_path);
 
+        $displayBakeryName = PixKeyValidator::isRealName($setting->bakery_name)
+            ? $setting->bakery_name
+            : 'Confeita';
+
+        $generatedAtBr = $setting->menu_pdf_generated_at?->copy()->timezone('America/Sao_Paulo');
+
         return [
             'setting' => $setting,
+            'displayBakeryName' => $displayBakeryName,
+            'formattedPhone' => Phone::format($setting->whatsapp),
             'products' => $products,
+            'groupedProducts' => $groupedProducts,
             'hasFile' => $hasFile,
+            'generatedAtBr' => $generatedAtBr,
             'isGenerating' => $setting->menu_pdf_status === 'generating',
             'money' => Money::class,
         ];
@@ -42,86 +58,143 @@ new #[Layout('layouts::app')] #[Title('Cardápio em PDF')] class extends Compone
 ?>
 
 <div class="flex flex-col gap-5" @if ($isGenerating) wire:poll.2s @endif>
-    <section class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
-        <div>
-            <h1 class="text-xl font-bold text-bakery-ink">Cardápio para WhatsApp</h1>
-            <p class="mt-1 text-sm text-bakery-muted">
-                O PDF junta todos os produtos marcados como <strong>Disponível</strong>, com foto, descrição e preço.
-            </p>
-        </div>
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        <div class="flex flex-col gap-5 lg:col-span-5">
+            <section class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+                <div>
+                    <h1 class="text-xl font-bold text-bakery-ink">Cardápio para WhatsApp</h1>
+                    <p class="mt-1 text-sm text-bakery-muted">
+                        Formato vertical feito para ler no celular. Entra tudo que está marcado como <strong>Disponível</strong>, organizado por categoria.
+                    </p>
+                </div>
 
-        <flux:button
-            type="button"
-            wire:click="generate"
-            :disabled="$isGenerating"
-            variant="primary"
-            class="w-full !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark text-base font-semibold"
-        >
-            @if ($isGenerating)
-                Gerando cardápio...
-            @else
-                Gerar cardápio em PDF
-            @endif
-        </flux:button>
-
-        @if ($setting->menu_pdf_status === 'failed')
-            <p role="alert" class="rounded-xl bg-bakery-danger-soft px-4 py-3 text-sm font-semibold text-bakery-danger">
-                Não deu para gerar o PDF agora. Tente de novo em alguns segundos.
-            </p>
-        @endif
-
-        @if ($hasFile)
-            <div class="flex flex-col gap-2 rounded-xl bg-bakery-success-soft p-4">
-                <p class="text-sm font-bold text-bakery-success">
-                    Cardápio pronto
-                    @if ($setting->menu_pdf_generated_at)
-                        <span class="whitespace-nowrap">· {{ $setting->menu_pdf_generated_at->format('d/m \à\s H:i') }}</span>
-                    @endif
-                </p>
-                <a
-                    href="{{ route('menu.download') }}"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-bakery-success px-4 text-base font-semibold text-white"
-                >
-                    <flux:icon.document-arrow-down variant="solid" class="size-5" />
-                    Abrir e baixar PDF
-                </a>
-                <p class="text-xs text-bakery-success">
-                    Depois de abrir no celular, toque em Compartilhar e envie no WhatsApp.
-                </p>
-            </div>
-        @endif
-    </section>
-
-    <section class="flex flex-col gap-3">
-        <div class="flex items-center justify-between">
-            <h2 class="text-base font-bold text-bakery-ink">O que entra no cardápio ({{ $products->count() }})</h2>
-            <a href="{{ route('products.index') }}" wire:navigate class="text-sm font-semibold text-bakery-accent hover:underline">
-                Editar produtos
-            </a>
-        </div>
-
-        @if ($products->isEmpty())
-            <div class="rounded-2xl border border-bakery-border bg-bakery-surface p-5 text-sm text-bakery-muted">
-                Nenhum produto está marcado como disponível. Cadastre ou altere em Produtos e receitas.
-            </div>
-        @else
-            <div class="divide-y divide-bakery-border overflow-hidden rounded-2xl border border-bakery-border bg-bakery-surface">
-                @foreach ($products as $product)
-                    <div wire:key="menu-prod-{{ $product->id }}" class="flex items-start justify-between gap-3 px-4 py-3">
-                        <div class="min-w-0 flex-1">
-                            <p class="text-base font-semibold leading-snug text-bakery-ink">{{ $product->name }}</p>
-                            @if (filled($product->description))
-                                <p class="mt-0.5 text-xs text-bakery-muted">{{ $product->description }}</p>
-                            @endif
-                        </div>
-                        <span class="shrink-0 whitespace-nowrap text-sm font-bold tabular-nums text-bakery-accent">
-                            {{ $money::format($product->price_cents) }} / {{ $product->unit->shortLabel() }}
-                        </span>
+                @if (! \App\Support\PixKeyValidator::isRealName($setting->bakery_name))
+                    <div class="rounded-xl border border-bakery-warning/30 bg-bakery-warning-soft px-4 py-3 text-sm text-bakery-warning">
+                        Configure o nome real da confeitaria e seu WhatsApp antes de gerar o cardápio.
+                        <a href="{{ route('bakery.settings') }}" wire:navigate class="font-bold underline">Abrir configurações</a>
                     </div>
-                @endforeach
+                @endif
+
+                <flux:button
+                    type="button"
+                    wire:click="generate"
+                    :disabled="$isGenerating"
+                    variant="primary"
+                    class="w-full !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark text-base font-semibold"
+                >
+                    @if ($isGenerating)
+                        Gerando cardápio...
+                    @else
+                        Gerar cardápio em PDF
+                    @endif
+                </flux:button>
+
+                @if ($setting->menu_pdf_status === 'failed')
+                    <p role="alert" class="rounded-xl bg-bakery-danger-soft px-4 py-3 text-sm font-semibold text-bakery-danger">
+                        Não deu para gerar o PDF agora. Tente de novo em alguns segundos.
+                    </p>
+                @endif
+
+                @if ($hasFile)
+                    <div class="flex flex-col gap-2 rounded-xl bg-bakery-success-soft p-4">
+                        <p class="text-sm font-bold text-bakery-success">
+                            Cardápio pronto
+                            @if ($generatedAtBr)
+                                <span class="whitespace-nowrap">· {{ $generatedAtBr->format('d/m \à\s H:i') }} (Brasília)</span>
+                            @endif
+                        </p>
+                        <a
+                            href="{{ route('menu.download') }}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-bakery-success px-4 text-base font-semibold text-white"
+                        >
+                            <flux:icon.document-arrow-down variant="solid" class="size-5" />
+                            Abrir e baixar PDF
+                        </a>
+                        <p class="text-xs text-bakery-success">
+                            No celular, toque em Compartilhar para enviar direto no WhatsApp.
+                        </p>
+                    </div>
+                @endif
+
+                <a href="{{ route('products.index') }}" wire:navigate class="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-bakery-border bg-bakery-bg text-sm font-semibold text-bakery-ink hover:bg-bakery-surface-muted">
+                    Editar produtos e categorias ({{ $products->count() }})
+                </a>
+            </section>
+        </div>
+
+        <section class="flex flex-col gap-3 lg:col-span-7">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-bakery-ink">Prévia visual do cardápio</h2>
+                <span class="text-xs font-medium text-bakery-muted">Formato celular (WhatsApp)</span>
             </div>
-        @endif
-    </section>
+
+            <div class="mx-auto w-full max-w-[390px] rounded-2xl border border-bakery-border bg-bakery-bg p-4 shadow-sm">
+                <div class="rounded-xl bg-bakery-accent px-4 py-5 text-center text-white">
+                    <div class="mx-auto mb-2 flex size-10 items-center justify-center rounded-xl bg-white/20 text-lg font-bold">
+                        {{ mb_strtoupper(mb_substr($displayBakeryName, 0, 1)) }}
+                    </div>
+                    <p class="text-xl font-bold leading-tight">{{ $displayBakeryName }}</p>
+                    <p class="mt-1 text-[11px] font-semibold tracking-wider text-white/85 uppercase">Cardápio para encomendas</p>
+                </div>
+
+                @if ($products->isEmpty())
+                    <div class="mt-4 rounded-xl border border-bakery-border bg-bakery-surface p-5 text-center text-sm text-bakery-muted">
+                        Nenhum produto marcado como disponível. Marque produtos como Disponível para montar o cardápio.
+                    </div>
+                @else
+                    <div class="mt-4 flex flex-col gap-4">
+                        @foreach ($groupedProducts as $categoryName => $groupItems)
+                            <div wire:key="preview-cat-{{ md5($categoryName) }}" class="flex flex-col gap-2.5">
+                                <p class="border-b border-bakery-border pb-1 text-xs font-bold tracking-wider text-bakery-accent uppercase">
+                                    {{ $categoryName }}
+                                </p>
+                                @foreach ($groupItems as $product)
+                                    <div wire:key="preview-prod-{{ $product->id }}" class="overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface">
+                                        @if ($product->photoUrl())
+                                            <img
+                                                src="{{ $product->photoUrl() }}"
+                                                alt="{{ $product->name }}"
+                                                class="h-40 w-full border-b border-bakery-border object-cover"
+                                            />
+                                        @endif
+                                        <div class="flex items-start justify-between gap-3 p-3.5">
+                                            <div class="min-w-0 flex-1">
+                                                <p class="text-base font-bold leading-snug text-bakery-ink">{{ $product->name }}</p>
+                                                @if (filled($product->description))
+                                                    <p class="mt-1 text-xs leading-relaxed text-bakery-muted">{{ $product->description }}</p>
+                                                @endif
+                                                @if ($product->min_lead_days > 0)
+                                                    <p class="mt-1.5 text-[11px] font-semibold text-bakery-warning">
+                                                        Pedir com {{ $product->min_lead_days }} {{ $product->min_lead_days === 1 ? 'dia' : 'dias' }} de antecedência
+                                                    </p>
+                                                @endif
+                                            </div>
+                                            <div class="shrink-0 rounded-lg bg-bakery-accent-soft px-2.5 py-1.5 text-right">
+                                                <p class="whitespace-nowrap text-base font-bold tabular-nums text-bakery-accent">
+                                                    {{ $money::format($product->price_cents) }}
+                                                </p>
+                                                <p class="text-[10px] text-bakery-muted">por {{ $product->unit->label() }}</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+
+                <div class="mt-4 rounded-xl border border-bakery-border bg-bakery-surface px-3 py-3 text-center">
+                    <p class="text-sm font-bold text-bakery-ink">{{ $displayBakeryName }}</p>
+                    @if ($formattedPhone !== '')
+                        <p class="mt-0.5 text-xs font-bold text-bakery-accent">WhatsApp: {{ $formattedPhone }}</p>
+                    @endif
+                    <p class="mt-1 text-[11px] text-bakery-muted">
+                        Atualizado em {{ ($generatedAtBr ?? now('America/Sao_Paulo'))->format('d/m/Y \à\s H:i') }} (Brasília)
+                    </p>
+                </div>
+            </div>
+        </section>
+    </div>
 </div>

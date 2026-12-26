@@ -18,11 +18,19 @@ beforeEach(function () {
     $this->actingAs($this->user);
 });
 
-test('generate menu pdf job creates a valid pdf file and marks setting ready', function () {
+test('generate menu pdf job creates a valid pdf file without raw pix key and menu page shows preview in Sao_Paulo timezone', function () {
     Storage::fake('public');
+
+    BakerySetting::current()->update([
+        'bakery_name' => 'Doces da Maria',
+        'whatsapp' => '11988887777',
+        'pix_key' => 'maria@pix.com',
+    ]);
 
     Product::factory()->create([
         'name' => 'Bolo de cenoura',
+        'category' => 'Bolos',
+        'description' => 'Cobertura de chocolate belga',
         'availability' => ProductAvailability::Available,
         'is_active' => true,
         'price_cents' => 5500,
@@ -44,6 +52,31 @@ test('generate menu pdf job creates a valid pdf file and marks setting ready', f
 
     $bytes = Storage::disk('public')->get('cardapio.pdf');
     expect($bytes)->toStartWith('%PDF');
+
+    $html = view('pdf.menu', [
+        'setting' => $setting,
+        'products' => collect([[
+            'product' => Product::query()->where('name', 'Bolo de cenoura')->firstOrFail(),
+            'category' => 'Bolos',
+            'price' => 'R$ 55,00',
+            'photo_uri' => null,
+        ]]),
+        'generatedAt' => '26/12/2026 às 15:00',
+    ])->render();
+
+    expect($html)
+        ->toContain('Doces da Maria')
+        ->toContain('Bolos')
+        ->toContain('(11) 98888-7777')
+        ->not->toContain('maria@pix.com');
+
+    Livewire::test('pages::menu.index')
+        ->assertSeeText('Prévia visual do cardápio')
+        ->assertSeeText('Bolos')
+        ->assertSeeText('Bolo de cenoura')
+        ->assertSeeText('(11) 98888-7777')
+        ->assertSeeText('Brasília')
+        ->assertDontSeeText('maria@pix.com');
 
     $this->get(route('menu.download'))
         ->assertOk();
