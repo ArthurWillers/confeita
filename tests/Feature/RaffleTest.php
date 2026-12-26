@@ -10,7 +10,7 @@ use Livewire\Livewire;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
-    BakerySetting::factory()->create(['pix_key' => '11999998888']);
+    BakerySetting::factory()->create(['pix_key' => '+5511999998888', 'pix_city' => 'São Paulo']);
     $this->actingAs($this->user);
 });
 

@@ -31,6 +31,8 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
 
     public string $whatsapp = '';
 
+    public string $pix_recipient = '';
+
     public string $pix_key = '';
 
     public string $pix_city = '';
@@ -65,6 +67,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
         $this->bakery_name = $setting->bakery_name === 'Minha Confeitaria' ? '' : $setting->bakery_name;
         $this->owner_name = $setting->owner_name;
         $this->whatsapp = $setting->whatsapp;
+        $this->pix_recipient = $setting->pix_recipient;
         $this->pix_key = $setting->pix_key;
         $this->pix_city = $setting->pix_city === 'Brasil' ? '' : $setting->pix_city;
         $this->categories = $setting->categories ?? ['bolos', 'doces'];
@@ -149,6 +152,17 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
             ]);
         } elseif ($this->step === 4) {
             $this->validate([
+                'pix_recipient' => [
+                    'nullable',
+                    'string',
+                    'max:100',
+                    function (string $attribute, mixed $value, Closure $fail): void {
+                        $trimmed = trim((string) $value);
+                        if ($trimmed !== '' && ! PixKeyValidator::isRealName($trimmed)) {
+                            $fail('Escreva um nome real para o recebedor do Pix.');
+                        }
+                    },
+                ],
                 'pix_key' => [
                     'nullable',
                     'string',
@@ -197,6 +211,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
             'bakery_name' => trim($this->bakery_name) !== '' ? trim($this->bakery_name) : 'Minha Confeitaria',
             'owner_name' => Str::ucfirst(trim($this->owner_name)),
             'whatsapp' => trim($this->whatsapp),
+            'pix_recipient' => trim($this->pix_recipient),
             'pix_key' => $parsedPix['normalized'] ?? '',
             'pix_city' => trim($this->pix_city) !== '' ? trim($this->pix_city) : $setting->pix_city,
             'categories' => $this->categories !== [] ? array_values($this->categories) : ['bolos'],
@@ -403,6 +418,11 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                 <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é a sua chave Pix?</h1>
                 <p class="text-base text-bakery-muted">CPF, CNPJ, e-mail, telefone com +55 e DDD (ex: +5511999998888) ou chave aleatória. Se não quiser agora, deixe em branco.</p>
                 <flux:input
+                    wire:model.live.debounce.250ms="pix_recipient"
+                    label="Nome do recebedor no Pix (opcional)"
+                    placeholder="Ex: João da Silva (se vazio, usa o nome da confeitaria)"
+                />
+                <flux:input
                     wire:model.live.debounce.250ms="pix_key"
                     label="Chave Pix"
                     placeholder="Ex: +5511999998888 ou seu@email.com"
@@ -418,7 +438,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                     <div class="rounded-xl border border-bakery-border bg-bakery-bg p-3.5 text-sm">
                         <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">Prévia para quem paga</p>
                         <p class="mt-1.5 font-bold text-bakery-ink">
-                            {{ \App\Support\PixKeyValidator::previewMerchantName($bakery_name) }}
+                            {{ \App\Support\PixKeyValidator::previewMerchantName(trim($pix_recipient) !== '' ? $pix_recipient : $bakery_name) }}
                             @if (\App\Support\PixKeyValidator::previewCity($pix_city) !== '')
                                 · {{ \App\Support\PixKeyValidator::previewCity($pix_city) }}
                             @endif

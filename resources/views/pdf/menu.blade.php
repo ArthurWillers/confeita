@@ -1,7 +1,5 @@
 @php
-    $displayBakeryName = \App\Support\PixKeyValidator::isRealName($setting->bakery_name)
-        ? $setting->bakery_name
-        : 'Confeita';
+    $displayBakeryName = $setting->displayBakeryName();
     $formattedPhone = \App\Support\Phone::format($setting->whatsapp);
     $updatedLabel = $generatedAt ?? now('America/Sao_Paulo')->format('d/m/Y \à\s H:i');
     $groups = $groupedProducts ?? collect($products)->groupBy(fn ($item) => $item['category'] ?? 'Cardápio');

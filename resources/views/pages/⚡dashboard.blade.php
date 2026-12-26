@@ -86,6 +86,7 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
 
         return [
             'setting' => $setting,
+            'configIssues' => $setting->configurationIssues(),
             'ownerName' => $ownerName,
             'todayOrders' => $todayOrders,
             'tomorrowOrders' => $tomorrowOrders,
@@ -103,6 +104,26 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
 ?>
 
 <div class="flex flex-col gap-6">
+    @if ($configIssues !== [])
+        <section role="alert" class="flex flex-col gap-3 rounded-xl border border-bakery-warning/40 bg-bakery-warning-soft p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div class="min-w-0">
+                <p class="text-sm font-bold text-bakery-warning">Complete os dados da confeitaria antes de cobrar no Pix ou gerar o cardápio</p>
+                <ul class="mt-1 list-disc pl-5 text-xs text-bakery-ink">
+                    @foreach ($configIssues as $issue)
+                        <li>{{ $issue }}</li>
+                    @endforeach
+                </ul>
+            </div>
+            <a
+                href="{{ route('bakery.settings') }}"
+                wire:navigate
+                class="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-bakery-ink px-4 text-sm font-semibold text-white"
+            >
+                Ajustar configurações
+            </a>
+        </section>
+    @endif
+
     <section class="flex flex-col gap-4 rounded-xl border border-bakery-border bg-bakery-surface p-5">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div>

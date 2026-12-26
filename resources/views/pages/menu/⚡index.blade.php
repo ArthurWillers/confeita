@@ -36,9 +36,7 @@ new #[Layout('layouts::app')] #[Title('Cardápio em PDF')] class extends Compone
         $hasFile = $setting->menu_pdf_path !== null
             && Storage::disk('public')->exists($setting->menu_pdf_path);
 
-        $displayBakeryName = PixKeyValidator::isRealName($setting->bakery_name)
-            ? $setting->bakery_name
-            : 'Confeita';
+        $displayBakeryName = $setting->displayBakeryName();
 
         $generatedAtBr = $setting->menu_pdf_generated_at?->copy()->timezone('America/Sao_Paulo');
 

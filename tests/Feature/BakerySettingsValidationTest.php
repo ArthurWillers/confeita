@@ -40,9 +40,10 @@ test('bakery settings save valid pix and show preview', function () {
     Livewire::test('pages::settings.bakery')
         ->set('bakery_name', 'Doces do João')
         ->set('owner_name', 'João')
+        ->set('pix_recipient', 'João da Silva')
         ->set('pix_key', '+5511999998888')
         ->set('pix_city', 'Campinas')
-        ->assertSeeText('DOCES DO JOAO')
+        ->assertSeeText('JOAO DA SILVA')
         ->assertSeeText('CAMPINAS')
         ->assertSeeText('Telefone')
         ->call('save')
@@ -50,6 +51,28 @@ test('bakery settings save valid pix and show preview', function () {
 
     $setting = BakerySetting::current();
     expect($setting->bakery_name)->toBe('Doces do João')
+        ->and($setting->pix_recipient)->toBe('João da Silva')
         ->and($setting->pix_key)->toBe('+5511999998888')
-        ->and($setting->pix_city)->toBe('Campinas');
+        ->and($setting->pix_city)->toBe('Campinas')
+        ->and($setting->hasValidPixConfiguration())->toBeTrue();
+});
+
+test('numeric bakery name or invalid pix never leaks pix key as title and warns on dashboard', function () {
+    $user = User::factory()->create();
+    $setting = BakerySetting::factory()->create([
+        'bakery_name' => '95325913034',
+        'pix_key' => '95325913034',
+        'pix_city' => 'Brasil',
+    ]);
+
+    expect($setting->displayBakeryName())->toBe('Confeita')
+        ->and($setting->hasValidPixConfiguration())->toBeFalse()
+        ->and($setting->configurationIssues())->not->toBeEmpty();
+
+    $this->actingAs($user);
+
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertSeeText('Complete os dados da confeitaria')
+        ->assertDontSeeText('95325913034');
 });

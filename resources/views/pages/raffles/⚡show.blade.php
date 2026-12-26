@@ -256,10 +256,10 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             $chargeCount = $unpaidTickets->isNotEmpty() ? $unpaidTickets->count() : $buyerTickets->count();
             $buyerTotalCents = $chargeCount * $this->raffle->ticket_price_cents;
 
-            if (filled($setting->pix_key) && $unpaidTickets->isNotEmpty()) {
+            if ($setting->hasValidPixConfiguration() && $unpaidTickets->isNotEmpty()) {
                 $buyerPixCode = $pix->generate(
                     pixKey: $setting->pix_key,
-                    merchantName: $setting->bakery_name,
+                    merchantName: $setting->pixMerchantName(),
                     merchantCity: $setting->pix_city,
                     amountCents: $buyerTotalCents,
                     txid: 'RIFA'.$this->raffle->id,

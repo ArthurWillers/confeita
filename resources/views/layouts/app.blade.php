@@ -1,7 +1,8 @@
 @props(['title' => null, 'back' => null, 'showNav' => true])
 
 @php
-    $bakeryName = \App\Models\BakerySetting::query()->value('bakery_name') ?: 'Confeita';
+    $bakerySetting = \App\Models\BakerySetting::query()->first();
+    $bakeryName = $bakerySetting?->displayBakeryName() ?? 'Confeita';
     $mobileNavItems = [
         ['label' => 'Início', 'route' => 'dashboard', 'pattern' => 'dashboard', 'icon' => 'home'],
         ['label' => 'Encomendas', 'route' => 'orders.index', 'pattern' => 'orders.*', 'icon' => 'calendar-days'],

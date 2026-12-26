@@ -98,10 +98,10 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
         $pixCode = '';
         $pixQr = '';
 
-        if (! $isCancelled && filled($setting->pix_key) && $pixAmountCents > 0) {
+        if (! $isCancelled && $setting->hasValidPixConfiguration() && $pixAmountCents > 0) {
             $pixCode = $pix->generate(
                 pixKey: $setting->pix_key,
-                merchantName: $setting->bakery_name,
+                merchantName: $setting->pixMerchantName(),
                 merchantCity: $setting->pix_city,
                 amountCents: $pixAmountCents,
                 txid: 'ENC'.$this->order->id,
@@ -109,10 +109,10 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
             $pixQr = $pix->qrSvgDataUri($pixCode);
         }
 
-        $depositPixCode = ! $isCancelled && filled($setting->pix_key)
+        $depositPixCode = ! $isCancelled && $setting->hasValidPixConfiguration()
             ? $pix->generate(
                 pixKey: $setting->pix_key,
-                merchantName: $setting->bakery_name,
+                merchantName: $setting->pixMerchantName(),
                 merchantCity: $setting->pix_city,
                 amountCents: $this->order->deposit_cents > 0 ? $this->order->deposit_cents : $this->order->total_cents,
                 txid: 'ENC'.$this->order->id,
@@ -125,7 +125,7 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
             'pixAmountCents' => $pixAmountCents,
             'pixCode' => $pixCode,
             'pixQr' => $pixQr,
-            'hasPixKey' => filled($setting->pix_key),
+            'hasPixKey' => $setting->hasValidPixConfiguration(),
             'waConfirm' => $wa->url($this->order->customer->phone, $wa->orderConfirmation($this->order)),
             'waDeposit' => $wa->url($this->order->customer->phone, $wa->orderDepositRequest($this->order, $depositPixCode)),
             'waReminder' => $wa->url($this->order->customer->phone, $wa->orderPickupReminder($this->order)),
@@ -276,7 +276,9 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
 
             @if (! $hasPixKey)
                 <p class="text-sm text-bakery-muted">
-                    Cadastre sua chave Pix nas configurações da confeitaria para gerar o QR Code.
+                    Configure sua chave Pix, cidade e recebedor nas
+                    <a href="{{ route('bakery.settings') }}" wire:navigate class="font-semibold text-bakery-accent underline">configurações da confeitaria</a>
+                    para gerar o QR Code.
                 </p>
             @elseif ($pixCode !== '')
                 <div class="flex flex-col items-center gap-3 rounded-xl bg-bakery-bg p-4" x-data="{ copied: false }">

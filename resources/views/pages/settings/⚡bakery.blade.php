@@ -15,6 +15,8 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
 
     public string $whatsapp = '';
 
+    public string $pix_recipient = '';
+
     public string $pix_key = '';
 
     public string $pix_city = '';
@@ -58,6 +60,8 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
                 function (string $attribute, mixed $value, Closure $fail): void {
                     if (! PixKeyValidator::isRealName((string) $value)) {
                         $fail('Escreva um nome real para a confeitaria (não use apenas números).');
+                    } elseif (trim($this->pix_key) !== '' && trim((string) $value) === trim($this->pix_key)) {
+                        $fail('O nome da confeitaria não pode ser a sua chave Pix.');
                     }
                 },
             ],
@@ -73,6 +77,17 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
                 },
             ],
             'whatsapp' => ['nullable', 'string', 'max:30'],
+            'pix_recipient' => [
+                'nullable',
+                'string',
+                'max:100',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $trimmed = trim((string) $value);
+                    if ($trimmed !== '' && ! PixKeyValidator::isRealName($trimmed)) {
+                        $fail('Escreva um nome real para o recebedor do Pix.');
+                    }
+                },
+            ],
             'pix_key' => [
                 'nullable',
                 'string',
@@ -111,6 +126,7 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
             'bakery_name' => trim($validated['bakery_name']),
             'owner_name' => trim($validated['owner_name'] ?? ''),
             'whatsapp' => trim($validated['whatsapp'] ?? ''),
+            'pix_recipient' => trim($validated['pix_recipient'] ?? ''),
             'pix_key' => $parsedPix['normalized'] ?? '',
             'pix_city' => trim($validated['pix_city'] ?? ''),
             'daily_order_limit' => $validated['daily_order_limit'],
@@ -142,6 +158,7 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
         $this->bakery_name = $setting->bakery_name;
         $this->owner_name = $setting->owner_name;
         $this->whatsapp = $setting->whatsapp;
+        $this->pix_recipient = $setting->pix_recipient;
         $this->pix_key = $setting->pix_key;
         $this->pix_city = $setting->pix_city;
         $this->daily_order_limit = max(1, $setting->daily_order_limit);
@@ -168,9 +185,11 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
 
     public function with(): array
     {
+        $recipientSource = trim($this->pix_recipient) !== '' ? $this->pix_recipient : $this->bakery_name;
+
         return [
             'parsedPix' => PixKeyValidator::parse($this->pix_key),
-            'pixRecipientPreview' => PixKeyValidator::previewMerchantName($this->bakery_name),
+            'pixRecipientPreview' => PixKeyValidator::previewMerchantName($recipientSource),
             'pixCityPreview' => PixKeyValidator::previewCity($this->pix_city),
         ];
     }
@@ -181,9 +200,20 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
     <form wire:submit="save" class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
         <h1 class="text-xl font-bold text-bakery-ink">Dados da confeitaria</h1>
 
-        <flux:input wire:model.live.debounce.250ms="bakery_name" label="Nome da confeitaria (recebedor no Pix)" required />
-        <flux:input wire:model="owner_name" label="Seu nome" />
+        <flux:input wire:model.live.debounce.250ms="bakery_name" label="Nome da confeitaria (aparece no topo e no cardápio)" placeholder="Ex: Doces da Casa" required />
+        <flux:input wire:model="owner_name" label="Seu nome (aparece na saudação e nas mensagens)" placeholder="Ex: João" />
         <flux:input wire:model="whatsapp" label="WhatsApp (com DDD)" type="tel" inputmode="tel" placeholder="(11) 99999-8888" />
+
+        <div class="mt-2 border-t border-bakery-border pt-4">
+            <h2 class="text-base font-bold text-bakery-ink">Dados para cobrar no Pix</h2>
+            <p class="mt-0.5 text-xs text-bakery-muted">A chave Pix aparece só nas telas de cobrança e nunca no topo do app nem no cardápio.</p>
+        </div>
+
+        <flux:input
+            wire:model.live.debounce.250ms="pix_recipient"
+            label="Nome do recebedor no Pix"
+            placeholder="Ex: João da Silva (se vazio, usa o nome da confeitaria)"
+        />
         <flux:input
             wire:model.live.debounce.250ms="pix_key"
             label="Chave Pix"
