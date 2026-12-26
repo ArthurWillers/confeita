@@ -58,6 +58,14 @@ new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Comp
             />
         </div>
         <a
+            href="{{ route('data.index', ['tipo' => 'products']) }}"
+            wire:navigate
+            class="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-bakery-border bg-bakery-surface px-3.5 text-sm font-semibold text-bakery-ink hover:bg-bakery-surface-muted"
+        >
+            <flux:icon.arrow-up-tray variant="solid" class="size-4 text-bakery-muted" />
+            CSV
+        </a>
+        <a
             href="{{ route('products.create') }}"
             wire:navigate
             class="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-bakery-accent px-4 text-base font-semibold text-white transition hover:bg-bakery-accent-dark"

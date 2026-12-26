@@ -145,16 +145,26 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
         </div>
 
         @if (! $showForm)
-            <flux:button
-                type="button"
-                wire:click="startCreate"
-                variant="primary"
-                icon="plus"
-                icon:variant="solid"
-                class="!bg-bakery-accent !text-white hover:!bg-bakery-accent-dark font-semibold"
-            >
-                Novo insumo
-            </flux:button>
+            <div class="flex items-center gap-2">
+                <a
+                    href="{{ route('data.index', ['tipo' => 'ingredients']) }}"
+                    wire:navigate
+                    class="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-bakery-border bg-bakery-surface px-3.5 text-sm font-semibold text-bakery-ink hover:bg-bakery-surface-muted"
+                >
+                    <flux:icon.arrow-up-tray variant="solid" class="size-4 text-bakery-muted" />
+                    CSV
+                </a>
+                <flux:button
+                    type="button"
+                    wire:click="startCreate"
+                    variant="primary"
+                    icon="plus"
+                    icon:variant="solid"
+                    class="!bg-bakery-accent !text-white hover:!bg-bakery-accent-dark font-semibold"
+                >
+                    Novo insumo
+                </flux:button>
+            </div>
         @endif
     </div>
 

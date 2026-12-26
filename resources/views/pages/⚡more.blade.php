@@ -57,6 +57,18 @@ new #[Layout('layouts::app')] #[Title('Mais')] class extends Component {};
     </a>
 
     <a
+        href="{{ route('data.index') }}"
+        wire:navigate
+        class="flex min-h-[60px] items-center justify-between rounded-2xl border border-bakery-border bg-bakery-surface px-4 text-base font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
+    >
+        <span class="flex items-center gap-3">
+            <flux:icon.arrow-up-tray variant="solid" class="size-6 text-bakery-accent" />
+            Importar e exportar CSV
+        </span>
+        <flux:icon.chevron-right variant="solid" class="size-5 text-bakery-muted" />
+    </a>
+
+    <a
         href="{{ route('bakery.settings') }}"
         wire:navigate
         class="flex min-h-[60px] items-center justify-between rounded-2xl border border-bakery-border bg-bakery-surface px-4 text-base font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"

@@ -19,6 +19,7 @@
         ['label' => 'Rifas', 'route' => 'raffles.index', 'pattern' => 'raffles.*', 'icon' => 'ticket'],
         ['label' => 'Cardápio PDF', 'route' => 'menu.index', 'pattern' => 'menu.*', 'icon' => 'document-arrow-down'],
         ['label' => 'Relatórios', 'route' => 'reports.index', 'pattern' => 'reports.*', 'icon' => 'chart-bar'],
+        ['label' => 'Importar CSV', 'route' => 'data.index', 'pattern' => 'data.*', 'icon' => 'arrow-up-tray'],
         ['label' => 'Configurações', 'route' => 'bakery.settings', 'pattern' => 'bakery.settings', 'icon' => 'cog-6-tooth'],
         ['label' => 'Minha conta', 'route' => 'profile.edit', 'pattern' => 'profile.edit|security.edit', 'icon' => 'user-circle'],
     ];
