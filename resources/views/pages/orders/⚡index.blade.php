@@ -155,13 +155,15 @@ new #[Layout('layouts::app')] #[Title('Encomendas')] class extends Component
 
 <div class="flex flex-col gap-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2">
+        <div>
             <h1 class="text-2xl font-bold tracking-tight text-bakery-ink">Encomendas</h1>
-            @if ($todayCapacity['count'] > 0)
-                <span class="rounded-full px-2.5 py-1 text-xs font-bold tabular-nums {{ $todayCapacity['is_full'] ? 'bg-bakery-danger-soft text-bakery-danger' : 'bg-bakery-surface-muted text-bakery-muted' }}">
-                    Hoje: {{ $todayCapacity['count'] }}/{{ $todayCapacity['limit'] }}
-                </span>
-            @endif
+            <p class="mt-0.5 text-sm text-bakery-muted tabular-nums">
+                @if ($todayCapacity['count'] > 0)
+                    {{ $todayCapacity['count'] }} de {{ $todayCapacity['limit'] }} encomendas de hoje
+                @else
+                    Agenda de entregas e retiradas (limite de {{ $todayCapacity['limit'] }} por dia)
+                @endif
+            </p>
         </div>
 
         <div class="flex items-center gap-2">

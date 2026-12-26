@@ -108,7 +108,7 @@
                 id="main-content"
                 class="flex-1 min-w-0 min-h-0 overflow-x-clip bg-bakery-bg px-4 pt-5 {{ $showNav ? 'pb-28 lg:overflow-y-auto lg:rounded-xl lg:border lg:border-bakery-border lg:px-8 lg:py-7 lg:pb-8' : 'pb-10' }}"
             >
-                <div class="mx-auto w-full {{ $showNav ? 'max-w-5xl' : 'max-w-2xl' }}">
+                <div class="mx-auto w-full {{ $showNav ? 'max-w-7xl' : 'max-w-2xl' }}">
                     @if (session('status'))
                         <div
                             role="status"

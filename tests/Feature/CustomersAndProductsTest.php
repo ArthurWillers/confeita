@@ -52,7 +52,8 @@ test('can create a product with recipe ingredients and calculate cost', function
             ['name' => 'Cenoura e ovos', 'quantity_label' => '1 receita', 'cost' => '8,00'],
             ['name' => 'Calda de chocolate', 'quantity_label' => '1 calda', 'cost' => '10,00'],
         ])
-        ->assertSeeText('Custa R$ 25,00 para fazer, você vende por R$ 60,00 e sobra R$ 35,00 (+140% em cima do custo).')
+        ->assertSeeText('Custa R$ 25,00 para fazer · você vende por R$ 60,00 · sobra R$ 35,00.')
+        ->assertSeeText('Sugerido com +100% em cima do custo: R$ 50,00')
         ->call('save')
         ->assertHasNoErrors()
         ->assertRedirect(route('products.index'));

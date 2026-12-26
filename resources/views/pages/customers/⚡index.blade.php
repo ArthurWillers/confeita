@@ -65,38 +65,46 @@ new #[Layout('layouts::app')] #[Title('Clientes')] class extends Component
 ?>
 
 <div class="flex flex-col gap-4">
-    <div class="flex items-center gap-3">
-        <div class="flex-1">
-            <flux:input
-                wire:model.live.debounce.250ms="search"
-                type="search"
-                icon="magnifying-glass"
-                icon:variant="solid"
-                placeholder="Buscar por nome ou telefone"
-                aria-label="Buscar cliente"
-            />
+    @php($customers = $this->customers())
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold tracking-tight text-bakery-ink">Clientes</h1>
+            <p class="mt-0.5 text-sm text-bakery-muted tabular-nums">
+                {{ $customers->count() }} {{ $customers->count() === 1 ? 'cliente cadastrado' : 'clientes cadastrados' }}
+            </p>
         </div>
-        <a
-            href="{{ route('data.index', ['tipo' => 'customers']) }}"
-            wire:navigate
-            class="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-bakery-border bg-bakery-surface px-3.5 text-sm font-semibold text-bakery-ink hover:bg-bakery-surface-muted"
-        >
-            <flux:icon.arrow-up-tray variant="solid" class="size-4 text-bakery-muted" />
-            CSV
-        </a>
-        <flux:button
-            type="button"
-            variant="primary"
-            icon="plus"
-            icon:variant="solid"
-            wire:click="$set('showCreateModal', true)"
-            class="shrink-0 !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark font-semibold"
-        >
-            Novo
-        </flux:button>
+
+        <div class="flex items-center gap-2">
+            <a
+                href="{{ route('data.index', ['tipo' => 'customers']) }}"
+                wire:navigate
+                class="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-bakery-border bg-bakery-surface px-3.5 text-sm font-semibold text-bakery-ink hover:bg-bakery-surface-muted"
+            >
+                <flux:icon.arrow-up-tray variant="solid" class="size-4 text-bakery-muted" />
+                CSV
+            </a>
+            <flux:button
+                type="button"
+                variant="primary"
+                icon="plus"
+                icon:variant="solid"
+                wire:click="$set('showCreateModal', true)"
+                class="shrink-0 !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark font-semibold"
+            >
+                Novo cliente
+            </flux:button>
+        </div>
     </div>
 
-    @php($customers = $this->customers())
+    <flux:input
+        wire:model.live.debounce.250ms="search"
+        type="search"
+        icon="magnifying-glass"
+        icon:variant="solid"
+        placeholder="Buscar por nome ou telefone"
+        aria-label="Buscar cliente"
+    />
 
     @if ($customers->isEmpty())
         <div class="rounded-2xl border border-bakery-border bg-bakery-surface p-8 text-center">

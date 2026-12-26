@@ -46,34 +46,42 @@ new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Comp
 ?>
 
 <div class="flex flex-col gap-4">
-    <div class="flex items-center gap-3">
-        <div class="flex-1">
-            <flux:input
-                wire:model.live.debounce.250ms="search"
-                type="search"
-                icon="magnifying-glass"
-                icon:variant="solid"
-                placeholder="Buscar produto"
-                aria-label="Buscar produto"
-            />
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold tracking-tight text-bakery-ink">Produtos e receitas</h1>
+            <p class="mt-0.5 text-sm text-bakery-muted tabular-nums">
+                {{ $products->count() }} {{ $products->count() === 1 ? 'produto' : 'produtos' }}
+            </p>
         </div>
-        <a
-            href="{{ route('data.index', ['tipo' => 'products']) }}"
-            wire:navigate
-            class="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-bakery-border bg-bakery-surface px-3.5 text-sm font-semibold text-bakery-ink hover:bg-bakery-surface-muted"
-        >
-            <flux:icon.arrow-up-tray variant="solid" class="size-4 text-bakery-muted" />
-            CSV
-        </a>
-        <a
-            href="{{ route('products.create') }}"
-            wire:navigate
-            class="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-bakery-accent px-4 text-base font-semibold text-white transition hover:bg-bakery-accent-dark"
-        >
-            <flux:icon.plus variant="solid" class="size-5" />
-            Novo
-        </a>
+
+        <div class="flex items-center gap-2">
+            <a
+                href="{{ route('data.index', ['tipo' => 'products']) }}"
+                wire:navigate
+                class="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-bakery-border bg-bakery-surface px-3.5 text-sm font-semibold text-bakery-ink hover:bg-bakery-surface-muted"
+            >
+                <flux:icon.arrow-up-tray variant="solid" class="size-4 text-bakery-muted" />
+                CSV
+            </a>
+            <a
+                href="{{ route('products.create') }}"
+                wire:navigate
+                class="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-bakery-accent px-4 text-sm font-semibold text-white transition hover:bg-bakery-accent-dark"
+            >
+                <flux:icon.plus variant="solid" class="size-5" />
+                Novo produto
+            </a>
+        </div>
     </div>
+
+    <flux:input
+        wire:model.live.debounce.250ms="search"
+        type="search"
+        icon="magnifying-glass"
+        icon:variant="solid"
+        placeholder="Buscar produto"
+        aria-label="Buscar produto"
+    />
 
     <div class="flex gap-2 overflow-x-auto pb-1">
         @foreach (['all' => 'Todos', 'available' => 'Disponíveis', 'order_only' => 'Só encomenda'] as $key => $label)

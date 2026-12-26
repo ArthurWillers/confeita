@@ -370,7 +370,7 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
 
         <div class="rounded-xl p-4 {{ $summary['profit_cents'] >= 0 ? 'bg-bakery-success-soft text-bakery-success' : 'bg-bakery-danger-soft text-bakery-danger' }}">
             <p class="text-base font-bold leading-snug tabular-nums">
-                Custa <span class="whitespace-nowrap">{{ $money::format($summary['unit_cost_cents']) }}</span> para fazer, você vende por <span class="whitespace-nowrap">{{ $money::format($summary['price_cents']) }}</span> e sobra <span class="whitespace-nowrap">{{ $money::format($summary['profit_cents']) }}</span>@if ($summary['unit_cost_cents'] > 0 && $summary['price_cents'] > 0) ({{ $summary['markup_percent'] >= 0 ? '+' : '' }}{{ $summary['markup_percent'] }}% em cima do custo)@endif.
+                Custa {{ $money::format($summary['unit_cost_cents']) }} para fazer · você vende por {{ $money::format($summary['price_cents']) }} · sobra {{ $money::format($summary['profit_cents']) }}.
             </p>
             @if ((int) $yield_quantity > 1)
                 <p class="mt-1 text-xs font-medium tabular-nums opacity-90">
@@ -379,7 +379,7 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
             @endif
             <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span class="tabular-nums">
-                    Sugerido com +{{ (int) $margin_percent }}% em cima do custo: <strong class="whitespace-nowrap">{{ $money::format($summary['suggested_price_cents']) }}</strong>
+                    Sugerido com +{{ (int) $margin_percent }}% em cima do custo: <strong>{{ $money::format($summary['suggested_price_cents']) }}</strong>
                 </span>
                 <button
                     type="button"
