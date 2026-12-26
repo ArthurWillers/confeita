@@ -17,8 +17,6 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
 
     public int $step = 1;
 
-    public int $totalSteps = 7;
-
     public string $email = '';
 
     public string $password = '';
@@ -75,6 +73,47 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
         $this->daily_order_limit = max(1, $setting->daily_order_limit);
     }
 
+    /**
+     * @return array<int, string>
+     */
+    public function stepKeys(): array
+    {
+        $steps = [];
+
+        if ($this->needsAccount) {
+            $steps[] = 'owner_name';
+            $steps[] = 'email';
+            $steps[] = 'password';
+            $steps[] = 'bakery_name';
+        } else {
+            $steps[] = 'bakery_name';
+            $steps[] = 'owner_name';
+        }
+
+        $steps[] = 'whatsapp';
+        $steps[] = 'pix_key';
+
+        if (trim($this->pix_key) !== '') {
+            $steps[] = 'pix_recipient';
+            $steps[] = 'pix_city';
+        }
+
+        $steps[] = 'categories';
+        $steps[] = 'working_days';
+        $steps[] = 'daily_order_limit';
+        $steps[] = 'finish';
+
+        return $steps;
+    }
+
+    public function currentStepKey(): string
+    {
+        $keys = $this->stepKeys();
+        $index = max(0, min(count($keys) - 1, $this->step - 1));
+
+        return $keys[$index];
+    }
+
     public function toggleCategory(string $category): void
     {
         if (in_array($category, $this->categories, true)) {
@@ -106,7 +145,9 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
 
     public function nextStep(): void
     {
-        if ($this->needsAccount && $this->step === 1) {
+        $key = $this->currentStepKey();
+
+        if ($key === 'owner_name') {
             $this->validate([
                 'owner_name' => [
                     'required',
@@ -118,14 +159,22 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                         }
                     },
                 ],
+            ], [
+                'owner_name.required' => 'Escreva o seu nome.',
+            ]);
+        } elseif ($key === 'email') {
+            $this->validate([
                 'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            ], [
+                'email.required' => 'Informe seu e-mail de acesso.',
+            ]);
+        } elseif ($key === 'password') {
+            $this->validate([
                 'password' => ['required', 'string', Password::default(), 'confirmed'],
             ], [
-                'owner_name.required' => 'Escreva o seu nome.',
-                'email.required' => 'Informe seu e-mail de acesso.',
                 'password.required' => 'Crie uma senha para entrar no app.',
             ]);
-        } elseif (! $this->needsAccount && $this->step === 1) {
+        } elseif ($key === 'bakery_name') {
             $this->validate([
                 'bakery_name' => [
                     'required',
@@ -140,37 +189,21 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
             ], [
                 'bakery_name.required' => 'Escreva o nome da sua confeitaria.',
             ]);
-        } elseif ($this->needsAccount && $this->step === 2) {
+        } elseif ($key === 'pix_key') {
             $this->validate([
-                'bakery_name' => [
-                    'required',
+                'pix_key' => [
+                    'nullable',
                     'string',
-                    'max:100',
+                    'max:140',
                     function (string $attribute, mixed $value, Closure $fail): void {
-                        if (! PixKeyValidator::isRealName((string) $value)) {
-                            $fail('Escreva um nome real para a confeitaria.');
+                        $trimmed = trim((string) $value);
+                        if ($trimmed !== '' && PixKeyValidator::parse($trimmed) === null) {
+                            $fail(PixKeyValidator::errorMessage($trimmed));
                         }
                     },
                 ],
-            ], [
-                'bakery_name.required' => 'Escreva o nome da sua confeitaria.',
             ]);
-        } elseif (! $this->needsAccount && $this->step === 2) {
-            $this->validate([
-                'owner_name' => [
-                    'required',
-                    'string',
-                    'max:80',
-                    function (string $attribute, mixed $value, Closure $fail): void {
-                        if (! PixKeyValidator::isRealName((string) $value)) {
-                            $fail('Escreva um nome real (não use apenas números ou telefone).');
-                        }
-                    },
-                ],
-            ], [
-                'owner_name.required' => 'Escreva o seu nome.',
-            ]);
-        } elseif ($this->step === 4) {
+        } elseif ($key === 'pix_recipient') {
             $this->validate([
                 'pix_recipient' => [
                     'nullable',
@@ -183,33 +216,30 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                         }
                     },
                 ],
-                'pix_key' => [
-                    'nullable',
-                    'string',
-                    'max:140',
-                    function (string $attribute, mixed $value, Closure $fail): void {
-                        $trimmed = trim((string) $value);
-                        if ($trimmed !== '' && PixKeyValidator::parse($trimmed) === null) {
-                            $fail(PixKeyValidator::errorMessage($trimmed));
-                        }
-                    },
-                ],
+            ]);
+        } elseif ($key === 'pix_city') {
+            $this->validate([
                 'pix_city' => [
-                    'nullable',
+                    'required',
                     'string',
                     'max:40',
                     function (string $attribute, mixed $value, Closure $fail): void {
-                        if (trim($this->pix_key) !== '' && ! PixKeyValidator::isRealCity((string) $value)) {
+                        if (! PixKeyValidator::isRealCity((string) $value)) {
                             $fail('Informe a sua cidade real para o QR Code Pix.');
                         }
                     },
                 ],
+            ], [
+                'pix_city.required' => 'Informe a sua cidade real para o QR Code Pix.',
             ]);
-        } elseif ($this->step === 6) {
-            $this->validate(['daily_order_limit' => ['required', 'integer', 'min:1', 'max:100']]);
+        } elseif ($key === 'daily_order_limit') {
+            $this->validate([
+                'daily_order_limit' => ['required', 'integer', 'min:1', 'max:100'],
+            ]);
         }
 
-        if ($this->step < $this->totalSteps) {
+        $total = count($this->stepKeys());
+        if ($this->step < $total) {
             $this->step++;
         }
     }
@@ -255,7 +285,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
 
     public function skip(): void
     {
-        if ($this->needsAccount && $this->step === 1) {
+        if ($this->needsAccount && $this->step <= 3) {
             return;
         }
 
@@ -326,25 +356,41 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
             0 => 'Dom',
         ];
     }
+
+    public function with(): array
+    {
+        $keys = $this->stepKeys();
+        $totalSteps = count($keys);
+        $currentKey = $this->currentStepKey();
+        $safeStep = max(1, min($totalSteps, $this->step));
+
+        return [
+            'currentKey' => $currentKey,
+            'totalSteps' => $totalSteps,
+            'safeStep' => $safeStep,
+            'progressPercent' => (int) round(($safeStep / $totalSteps) * 100),
+            'canSkip' => ! $this->needsAccount || $safeStep > 3,
+        ];
+    }
 };
 ?>
 
 <div class="mx-auto flex max-w-lg flex-col gap-6 pt-2">
     <div class="flex items-center justify-between gap-4">
         <div class="flex-1">
-            <div class="flex items-center justify-between text-xs font-semibold text-bakery-muted">
-                <span>Passo {{ $step }} de {{ $totalSteps }}</span>
-                <span>{{ (int) round(($step / $totalSteps) * 100) }}%</span>
+            <div class="flex items-center justify-between text-xs font-semibold text-bakery-muted tabular-nums">
+                <span>Passo {{ $safeStep }} de {{ $totalSteps }}</span>
+                <span>{{ $progressPercent }}%</span>
             </div>
             <div class="mt-2 h-2 overflow-hidden rounded-full bg-bakery-surface-muted">
                 <div
                     class="h-full rounded-full bg-bakery-accent transition-all duration-300"
-                    style="width: {{ ($step / $totalSteps) * 100 }}%"
+                    style="width: {{ $progressPercent }}%"
                 ></div>
             </div>
         </div>
 
-        @if (! $needsAccount || $step > 1)
+        @if ($canSkip)
             <button
                 type="button"
                 wire:click="skip"
@@ -356,46 +402,54 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
     </div>
 
     <div class="rounded-2xl border border-bakery-border bg-bakery-surface p-6">
-        @if ($needsAccount && $step === 1)
-            <div wire:key="onb-step-account" class="flex flex-col gap-4">
-                <div>
-                    <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Bem-vindo ao Confeita</h1>
-                    <p class="mt-1 text-base text-bakery-muted">Primeiro, crie seu acesso para entrar no sistema.</p>
-                </div>
-
+        @if ($currentKey === 'owner_name')
+            <div wire:key="onb-step-owner-name" class="flex flex-col gap-4">
+                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Como você quer ser chamado?</h1>
+                <p class="text-base text-bakery-muted">Seu nome aparece no Início e nas mensagens para os clientes.</p>
                 <flux:input
-                    wire:key="onb-input-account-owner"
+                    wire:key="onb-input-owner-name"
                     wire:model="owner_name"
-                    label="Seu nome"
                     placeholder="Ex: João"
                     required
                     autofocus
                     autocomplete="name"
+                    class="text-lg"
                 />
-
+                <flux:error name="owner_name" />
+            </div>
+        @elseif ($currentKey === 'email')
+            <div wire:key="onb-step-email" class="flex flex-col gap-4">
+                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é o seu e-mail de acesso?</h1>
+                <p class="text-base text-bakery-muted">Você vai usar esse e-mail para entrar no Confeita.</p>
                 <flux:input
-                    wire:key="onb-input-account-email"
+                    wire:key="onb-input-email"
                     wire:model="email"
-                    label="E-mail"
                     type="email"
                     placeholder="contato@confeita.local"
                     required
+                    autofocus
                     autocomplete="email"
+                    class="text-lg"
                 />
-
+                <flux:error name="email" />
+            </div>
+        @elseif ($currentKey === 'password')
+            <div wire:key="onb-step-password" class="flex flex-col gap-4">
+                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Crie sua senha de acesso</h1>
+                <p class="text-base text-bakery-muted">Escolha uma senha fácil de lembrar e confirme abaixo.</p>
                 <flux:input
-                    wire:key="onb-input-account-password"
+                    wire:key="onb-input-password"
                     wire:model="password"
                     label="Senha"
                     type="password"
                     placeholder="Crie uma senha"
                     required
+                    autofocus
                     viewable
                     autocomplete="new-password"
                 />
-
                 <flux:input
-                    wire:key="onb-input-account-password-confirm"
+                    wire:key="onb-input-password-confirm"
                     wire:model="password_confirmation"
                     label="Confirmar senha"
                     type="password"
@@ -405,7 +459,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                     autocomplete="new-password"
                 />
             </div>
-        @elseif ((! $needsAccount && $step === 1) || ($needsAccount && $step === 2))
+        @elseif ($currentKey === 'bakery_name')
             <div wire:key="onb-step-bakery-name" class="flex flex-col gap-4">
                 <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é o nome da sua confeitaria?</h1>
                 <p class="text-base text-bakery-muted">Esse nome aparece no topo do app e no cardápio em PDF.</p>
@@ -418,20 +472,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                 />
                 <flux:error name="bakery_name" />
             </div>
-        @elseif (! $needsAccount && $step === 2)
-            <div wire:key="onb-step-owner-name" class="flex flex-col gap-4">
-                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Como você quer ser chamado?</h1>
-                <p class="text-base text-bakery-muted">Seu nome entra nas mensagens prontas para os clientes.</p>
-                <flux:input
-                    wire:key="onb-input-owner-name"
-                    wire:model="owner_name"
-                    placeholder="Ex: João"
-                    autofocus
-                    class="text-lg"
-                />
-                <flux:error name="owner_name" />
-            </div>
-        @elseif ($step === 3)
+        @elseif ($currentKey === 'whatsapp')
             <div wire:key="onb-step-whatsapp" class="flex flex-col gap-4">
                 <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é o seu WhatsApp?</h1>
                 <p class="text-base text-bakery-muted">Com DDD. Vai aparecer no cardápio para o cliente pedir.</p>
@@ -445,48 +486,63 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                     class="text-lg"
                 />
             </div>
-        @elseif ($step === 4)
-            @php($parsedPix = \App\Support\PixKeyValidator::parse($pix_key))
-            <div wire:key="onb-step-pix" class="flex flex-col gap-4">
+        @elseif ($currentKey === 'pix_key')
+            <div wire:key="onb-step-pix-key" class="flex flex-col gap-4">
                 <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é a sua chave Pix?</h1>
-                <p class="text-base text-bakery-muted">CPF, CNPJ, e-mail, telefone com +55 e DDD (ex: +5511999998888) ou chave aleatória. Se não quiser agora, deixe em branco.</p>
-                <flux:input
-                    wire:key="onb-input-pix-recipient"
-                    wire:model.live.debounce.250ms="pix_recipient"
-                    label="Nome do recebedor no Pix (opcional)"
-                    placeholder="Ex: João da Silva (se vazio, usa o nome da confeitaria)"
-                />
+                <p class="text-base text-bakery-muted">CPF, CNPJ, e-mail, telefone com +55 e DDD (ex: +5511999998888) ou aleatória. Pode deixar em branco por enquanto.</p>
                 <flux:input
                     wire:key="onb-input-pix-key"
-                    wire:model.live.debounce.250ms="pix_key"
-                    label="Chave Pix"
+                    wire:model="pix_key"
                     placeholder="Ex: +5511999998888 ou seu@email.com"
                     autofocus
+                    class="text-lg"
                 />
+                <flux:error name="pix_key" />
+            </div>
+        @elseif ($currentKey === 'pix_recipient')
+            <div wire:key="onb-step-pix-recipient" class="flex flex-col gap-4">
+                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Quem aparece como recebedor no Pix?</h1>
+                <p class="text-base text-bakery-muted">Se deixar em branco, usamos o nome da sua confeitaria.</p>
+                <flux:input
+                    wire:key="onb-input-pix-recipient"
+                    wire:model="pix_recipient"
+                    placeholder="Ex: João da Silva"
+                    autofocus
+                    class="text-lg"
+                />
+                <flux:error name="pix_recipient" />
+            </div>
+        @elseif ($currentKey === 'pix_city')
+            <?php
+                $parsedPix = \App\Support\PixKeyValidator::parse($pix_key);
+                $onbRecipientSource = trim($pix_recipient) !== '' ? $pix_recipient : $bakery_name;
+                $onbIssues = [];
+                if (! \App\Support\PixKeyValidator::isRealName($onbRecipientSource)) {
+                    $onbIssues[] = 'Nome do recebedor inválido';
+                }
+                if ($parsedPix === null) {
+                    $onbIssues[] = 'Chave Pix em formato inválido';
+                }
+                if (! \App\Support\PixKeyValidator::isRealCity($pix_city)) {
+                    $onbIssues[] = 'Cidade inválida (não use "Brasil")';
+                }
+            ?>
+            <div wire:key="onb-step-pix-city" class="flex flex-col gap-4">
+                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é a sua cidade no Pix?</h1>
+                <p class="text-base text-bakery-muted">Informe a cidade real para aparecer no QR Code de cobrança.</p>
                 <flux:input
                     wire:key="onb-input-pix-city"
                     wire:model.live.debounce.250ms="pix_city"
-                    label="Sua cidade"
                     placeholder="Ex: São Paulo"
+                    autofocus
+                    class="text-lg"
                 />
+                <flux:error name="pix_city" />
 
-                @if (trim($pix_key) !== '')
-                    <?php
-                        $onbRecipientSource = trim($pix_recipient) !== '' ? $pix_recipient : $bakery_name;
-                        $onbIssues = [];
-                        if (! \App\Support\PixKeyValidator::isRealName($onbRecipientSource)) {
-                            $onbIssues[] = 'Nome do recebedor inválido';
-                        }
-                        if ($parsedPix === null) {
-                            $onbIssues[] = 'Chave Pix em formato inválido';
-                        }
-                        if (! \App\Support\PixKeyValidator::isRealCity($pix_city)) {
-                            $onbIssues[] = 'Cidade inválida (não use "Brasil")';
-                        }
-                    ?>
+                @if (trim($pix_city) !== '')
                     @if ($onbIssues !== [])
                         <div role="alert" class="rounded-xl border border-bakery-danger/40 bg-bakery-danger-soft/50 p-3.5 text-xs text-bakery-danger">
-                            <p class="font-bold">Pix incompleto ou inválido. Corrija antes de continuar:</p>
+                            <p class="font-bold">Pix incompleto ou inválido:</p>
                             <ul class="mt-1 list-disc pl-4">
                                 @foreach ($onbIssues as $issue)
                                     <li>{{ $issue }}</li>
@@ -495,23 +551,20 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                         </div>
                     @else
                         <div class="rounded-xl border border-bakery-success/30 bg-bakery-success-soft/50 p-3.5 text-sm">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">Prévia para quem paga</p>
-                                <span class="rounded-full bg-bakery-success-soft px-2 py-0.5 text-[11px] font-bold text-bakery-success">Pronto para gerar QR Code</span>
-                            </div>
-                            <p class="mt-1.5 font-bold text-bakery-ink">
+                            <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">Prévia para quem paga</p>
+                            <p class="mt-1 font-bold text-bakery-ink">
                                 {{ \App\Support\PixKeyValidator::previewMerchantName($onbRecipientSource) }}
                                 · {{ \App\Support\PixKeyValidator::previewCity($pix_city) }}
                             </p>
-                            <p class="mt-0.5 text-xs text-bakery-success">
+                            <p class="mt-0.5 text-xs font-semibold text-bakery-success">
                                 {{ $parsedPix['label'] }}: {{ $parsedPix['normalized'] }}
                             </p>
                         </div>
                     @endif
                 @endif
             </div>
-        @elseif ($step === 5)
-            <div class="flex flex-col gap-4">
+        @elseif ($currentKey === 'categories')
+            <div wire:key="onb-step-categories" class="flex flex-col gap-4">
                 <h1 class="text-2xl font-bold leading-tight text-bakery-ink">O que você vende?</h1>
                 <p class="text-base text-bakery-muted">Toque nas opções que fazem parte do seu trabalho.</p>
                 <div class="grid grid-cols-1 gap-3">
@@ -530,13 +583,10 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                     @endforeach
                 </div>
             </div>
-        @elseif ($step === 6)
-            <div class="flex flex-col gap-5">
-                <div>
-                    <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Dias e limite de encomendas</h1>
-                    <p class="mt-1 text-base text-bakery-muted">Escolha os dias em que você aceita pedidos e o máximo por dia.</p>
-                </div>
-
+        @elseif ($currentKey === 'working_days')
+            <div wire:key="onb-step-working-days" class="flex flex-col gap-4">
+                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Quais dias você aceita encomendas?</h1>
+                <p class="text-base text-bakery-muted">Os outros dias aparecem como folga no seu calendário.</p>
                 <div class="grid grid-cols-4 gap-2.5 sm:grid-cols-7">
                     @foreach ($this->availableDays() as $dayNum => $dayLabel)
                         @php($daySelected = in_array($dayNum, $working_days, true))
@@ -551,39 +601,40 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                         </button>
                     @endforeach
                 </div>
-
-                <flux:field>
-                    <flux:label>Quantas encomendas por dia no máximo?</flux:label>
-                    <div class="flex items-center gap-3">
-                        <flux:button
-                            type="button"
-                            wire:click="$set('daily_order_limit', {{ max(1, $daily_order_limit - 1) }})"
-                            class="!w-14 !px-0 text-xl font-bold"
-                            aria-label="Diminuir limite"
-                        >
-                            −
-                        </flux:button>
-                        <div class="flex min-h-[48px] flex-1 items-center justify-center rounded-xl border border-bakery-border bg-bakery-bg text-xl font-bold tabular-nums text-bakery-ink">
-                            {{ $daily_order_limit }}
-                        </div>
-                        <flux:button
-                            type="button"
-                            wire:click="$set('daily_order_limit', {{ min(100, $daily_order_limit + 1) }})"
-                            class="!w-14 !px-0 text-xl font-bold"
-                            aria-label="Aumentar limite"
-                        >
-                            +
-                        </flux:button>
+            </div>
+        @elseif ($currentKey === 'daily_order_limit')
+            <div wire:key="onb-step-daily-limit" class="flex flex-col gap-4">
+                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Quantas encomendas por dia no máximo?</h1>
+                <p class="text-base text-bakery-muted">O app avisa quando o dia estiver cheio.</p>
+                <div class="flex items-center gap-3">
+                    <flux:button
+                        type="button"
+                        wire:click="$set('daily_order_limit', {{ max(1, $daily_order_limit - 1) }})"
+                        class="!w-14 !px-0 text-xl font-bold"
+                        aria-label="Diminuir limite"
+                    >
+                        −
+                    </flux:button>
+                    <div class="flex min-h-[48px] flex-1 items-center justify-center rounded-xl border border-bakery-border bg-bakery-bg text-xl font-bold tabular-nums text-bakery-ink">
+                        {{ $daily_order_limit }}
                     </div>
-                    <flux:error name="daily_order_limit" />
-                </flux:field>
+                    <flux:button
+                        type="button"
+                        wire:click="$set('daily_order_limit', {{ min(100, $daily_order_limit + 1) }})"
+                        class="!w-14 !px-0 text-xl font-bold"
+                        aria-label="Aumentar limite"
+                    >
+                        +
+                    </flux:button>
+                </div>
+                <flux:error name="daily_order_limit" />
             </div>
         @else
-            <div class="flex flex-col gap-5">
+            <div wire:key="onb-step-finish" class="flex flex-col gap-5">
                 <div>
-                    <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Tudo quase pronto!</h1>
+                    <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Como você quer começar?</h1>
                     <p class="mt-1 text-base text-bakery-muted">
-                        Você quer começar com dados de exemplo para testar as telas? Dá para apagar tudo depois nas configurações.
+                        Dá para apagar os dados de exemplo depois nas configurações.
                     </p>
                 </div>
 
@@ -609,9 +660,9 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
         @endif
     </div>
 
-    @if ($step < $totalSteps)
+    @if ($currentKey !== 'finish')
         <div class="flex items-center gap-3">
-            @if ($step > 1)
+            @if ($safeStep > 1)
                 <flux:button type="button" wire:click="previousStep" class="flex-1 text-base font-semibold">
                     Voltar
                 </flux:button>

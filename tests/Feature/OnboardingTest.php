@@ -16,7 +16,7 @@ test('user with pending onboarding is redirected to onboarding', function () {
         ->assertRedirect(route('onboarding'));
 });
 
-test('user can complete the guided onboarding', function () {
+test('user can complete the one-question-per-screen guided onboarding', function () {
     $user = User::factory()->create();
     BakerySetting::factory()->pendingOnboarding()->create();
 
@@ -25,23 +25,21 @@ test('user can complete the guided onboarding', function () {
     Livewire::test('pages::onboarding')
         ->set('bakery_name', 'Bolos da Ana')
         ->call('nextStep')
-        ->assertSet('step', 2)
         ->set('owner_name', 'Ana')
         ->call('nextStep')
-        ->assertSet('step', 3)
         ->set('whatsapp', '11988887777')
         ->call('nextStep')
-        ->assertSet('step', 4)
         ->set('pix_key', '+5511988887777')
+        ->call('nextStep')
+        ->set('pix_recipient', 'Ana Silva')
+        ->call('nextStep')
         ->set('pix_city', 'São Paulo')
         ->call('nextStep')
-        ->assertSet('step', 5)
         ->call('toggleCategory', 'salgados')
         ->call('nextStep')
-        ->assertSet('step', 6)
+        ->call('nextStep')
         ->set('daily_order_limit', 8)
         ->call('nextStep')
-        ->assertSet('step', 7)
         ->call('finish', true)
         ->assertRedirect(route('dashboard'));
 
@@ -49,6 +47,7 @@ test('user can complete the guided onboarding', function () {
 
     expect($setting->bakery_name)->toBe('Bolos da Ana')
         ->and($setting->owner_name)->toBe('Ana')
+        ->and($setting->pix_recipient)->toBe('Ana Silva')
         ->and($setting->daily_order_limit)->toBe(8)
         ->and($setting->is_demo_seeded)->toBeTrue()
         ->and($setting->onboarding_completed_at)->not->toBeNull();
@@ -67,25 +66,35 @@ test('user can skip onboarding', function () {
     expect(BakerySetting::current()->onboarding_completed_at)->not->toBeNull();
 });
 
-test('first access without any user redirects directly to onboarding and creates the account', function () {
+test('first access without any user redirects directly to onboarding, preserves values on back, and skips pix detail steps when empty', function () {
     $this->get(route('home'))
         ->assertRedirect(route('onboarding'));
 
     $this->get(route('login'))
         ->assertRedirect(route('onboarding'));
 
-    Livewire::test('pages::onboarding')
+    $component = Livewire::test('pages::onboarding')
         ->assertSet('needsAccount', true)
+        ->assertSeeText('Como você quer ser chamado?')
         ->set('owner_name', 'João')
+        ->call('nextStep')
+        ->assertSeeText('Qual é o seu e-mail de acesso?')
         ->set('email', 'joao@confeita.local')
+        ->call('previousStep')
+        ->assertSet('owner_name', 'João')
+        ->call('nextStep')
+        ->assertSet('email', 'joao@confeita.local')
+        ->call('nextStep')
         ->set('password', 'senha12345')
         ->set('password_confirmation', 'senha12345')
         ->call('nextStep')
-        ->assertSet('step', 2)
+        ->assertSeeText('Qual é o nome da sua confeitaria?')
         ->set('bakery_name', 'Doces do João')
         ->call('nextStep')
-        ->assertSet('step', 3)
         ->call('nextStep')
+        ->assertSeeText('Qual é a sua chave Pix?')
+        ->call('nextStep')
+        ->assertSeeText('O que você vende?') // Pulou recebedor e cidade
         ->call('nextStep')
         ->call('nextStep')
         ->call('nextStep')
@@ -101,12 +110,14 @@ test('bakery name set during onboarding persists across dashboard, sidebar, menu
     Livewire::test('pages::onboarding')
         ->assertSet('needsAccount', true)
         ->set('owner_name', 'Clara')
+        ->call('nextStep')
         ->set('email', 'clara@confeita.local')
+        ->call('nextStep')
         ->set('password', 'senha12345')
         ->set('password_confirmation', 'senha12345')
         ->call('nextStep')
-        ->assertSet('step', 2)
         ->set('bakery_name', 'Doces da Clara')
+        ->call('nextStep')
         ->call('nextStep')
         ->call('nextStep')
         ->call('nextStep')
@@ -153,11 +164,14 @@ test('starting onboarding empty clears any previous demo data and shows zero sal
     Livewire::test('pages::onboarding')
         ->assertSet('needsAccount', true)
         ->set('owner_name', 'Lucas')
+        ->call('nextStep')
         ->set('email', 'lucas@confeita.local')
+        ->call('nextStep')
         ->set('password', 'senha12345')
         ->set('password_confirmation', 'senha12345')
         ->call('nextStep')
         ->set('bakery_name', 'Bolos do Lucas')
+        ->call('nextStep')
         ->call('nextStep')
         ->call('nextStep')
         ->call('nextStep')
