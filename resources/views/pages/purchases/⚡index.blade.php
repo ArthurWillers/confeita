@@ -3,6 +3,7 @@
 use App\Models\Ingredient;
 use App\Models\IngredientPurchase;
 use App\Models\Supplier;
+use App\Services\PurchasePriceAnalyzer;
 use App\Support\Money;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -117,7 +118,7 @@ new #[Layout('layouts::app')] #[Title('Compras de insumos')] class extends Compo
         session()->flash('status', 'Compra removida.');
     }
 
-    public function with(): array
+    public function with(PurchasePriceAnalyzer $analyzer): array
     {
         $ingredients = Ingredient::query()->orderBy('name')->get();
         $suppliers = Supplier::query()->orderBy('name')->get();
@@ -151,6 +152,10 @@ new #[Layout('layouts::app')] #[Title('Compras de insumos')] class extends Compo
             'selectedIngredient' => $selectedIngredient,
             'purchases' => $purchases,
             'totalFilteredCents' => (int) $purchases->sum('total_paid_cents'),
+            'priceInsights' => $analyzer->analyzeAll(
+                $this->filterIngredient !== '' ? (int) $this->filterIngredient : null,
+                $this->filterSupplier !== '' ? (int) $this->filterSupplier : null,
+            ),
             'money' => Money::class,
         ];
     }
@@ -303,4 +308,42 @@ new #[Layout('layouts::app')] #[Title('Compras de insumos')] class extends Compo
             @endif
         </section>
     </div>
+
+    @if ($priceInsights !== [])
+        <section class="flex flex-col gap-3 rounded-xl border border-bakery-border bg-bakery-surface p-5">
+            <div>
+                <h2 class="text-lg font-bold text-bakery-ink">Onde é mais barato</h2>
+                <p class="text-xs text-bakery-muted">Comparação automática por kg, litro ou unidade com base nas suas compras.</p>
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                @foreach ($priceInsights as $insight)
+                    <div wire:key="insight-{{ $insight['ingredient']->id }}" class="flex flex-col gap-2 rounded-xl border border-bakery-border bg-bakery-bg p-4">
+                        <p class="text-sm font-bold text-bakery-success">{{ $insight['headline'] }}</p>
+
+                        <p class="text-xs text-bakery-muted tabular-nums">
+                            Última compra: <strong class="text-bakery-ink">{{ $money::format($insight['last_price_cents']) }} / {{ $insight['unit_label'] }}</strong>
+                            ({{ $insight['last_supplier'] }}, {{ $insight['last_date'] }})
+                            @if ($insight['variation_percent'] !== null && $insight['variation_percent'] !== 0)
+                                · <span class="font-bold {{ $insight['variation_percent'] > 0 ? 'text-bakery-danger' : 'text-bakery-success' }}">
+                                    {{ $insight['variation_percent'] > 0 ? '+' : '' }}{{ $insight['variation_percent'] }}%
+                                </span>
+                            @endif
+                        </p>
+
+                        @if (count($insight['by_supplier']) > 1)
+                            <div class="mt-1 flex flex-col gap-1 border-t border-bakery-border/70 pt-2 text-xs">
+                                @foreach ($insight['by_supplier'] as $supRow)
+                                    <div class="flex items-center justify-between gap-2 tabular-nums">
+                                        <span class="truncate text-bakery-muted">{{ $supRow['supplier'] }} ({{ $supRow['date'] }})</span>
+                                        <span class="shrink-0 font-bold text-bakery-ink">{{ $money::format($supRow['price_cents']) }} / {{ $insight['unit_label'] }}</span>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
 </div>

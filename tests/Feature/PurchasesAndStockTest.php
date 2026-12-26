@@ -137,3 +137,36 @@ test('stock deducts on order production, supports acabou and manual adjustment w
 
     expect((float) $farinha->fresh()->stock_quantity)->toBe(0.0);
 });
+
+test('price analyzer compares suppliers per kg/liter/unit, tracks variation, and highlights cheapest place', function () {
+    $leite = Ingredient::factory()->create([
+        'name' => 'Leite condensado',
+        'unit' => 'un',
+        'package_quantity' => 1,
+        'package_price_cents' => 800,
+    ]);
+
+    $mercadoA = Supplier::query()->create(['name' => 'Mercado Barato']);
+    $mercadoB = Supplier::query()->create(['name' => 'Mercado Caro']);
+
+    IngredientPurchase::query()->create([
+        'ingredient_id' => $leite->id,
+        'supplier_id' => $mercadoA->id,
+        'quantity' => 10,
+        'total_paid_cents' => 6000, // R$ 6,00 / un
+        'purchased_at' => today()->subDays(10),
+    ]);
+
+    IngredientPurchase::query()->create([
+        'ingredient_id' => $leite->id,
+        'supplier_id' => $mercadoB->id,
+        'quantity' => 5,
+        'total_paid_cents' => 4500, // R$ 9,00 / un (+50%)
+        'purchased_at' => today(),
+    ]);
+
+    Livewire::test('pages::purchases.index')
+        ->assertSeeText('Onde é mais barato')
+        ->assertSeeText('Leite condensado mais barato em Mercado Barato: R$ 6,00 por un')
+        ->assertSeeText('+50%');
+});
