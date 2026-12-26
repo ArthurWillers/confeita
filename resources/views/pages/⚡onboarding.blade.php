@@ -5,6 +5,7 @@ use App\Models\User;
 use App\Services\DemoDataManager;
 use App\Support\PixKeyValidator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -194,7 +195,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
         $setting = BakerySetting::current();
         $setting->update([
             'bakery_name' => trim($this->bakery_name) !== '' ? trim($this->bakery_name) : 'Minha Confeitaria',
-            'owner_name' => trim($this->owner_name),
+            'owner_name' => Str::ucfirst(trim($this->owner_name)),
             'whatsapp' => trim($this->whatsapp),
             'pix_key' => $parsedPix['normalized'] ?? '',
             'pix_city' => trim($this->pix_city) !== '' ? trim($this->pix_city) : $setting->pix_city,
@@ -244,7 +245,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
         ]);
 
         $user = User::query()->create([
-            'name' => trim($this->owner_name),
+            'name' => Str::ucfirst(trim($this->owner_name)),
             'email' => mb_strtolower(trim($this->email)),
             'password' => $this->password,
             'email_verified_at' => now(),

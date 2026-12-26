@@ -26,6 +26,7 @@
             value: String(@js((string) $value)),
             query: '',
             open: false,
+            openUp: false,
             optionsMap: @js($options),
             normalize(text) {
                 return String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
@@ -45,6 +46,8 @@
                 if (@js((bool) $disabled)) return;
                 this.open = !this.open;
                 if (this.open) {
+                    const rect = this.$refs.trigger?.getBoundingClientRect();
+                    this.openUp = rect ? ((window.innerHeight - rect.bottom) < 280 && rect.top > 240) : false;
                     this.$nextTick(() => this.$refs.search?.focus());
                 }
             },
@@ -86,7 +89,8 @@
             x-cloak
             x-show="open"
             x-transition.opacity.duration.150ms
-            class="absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface shadow-lg"
+            x-bind:class="openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'"
+            class="absolute inset-x-0 z-50 max-w-full overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface shadow-lg"
         >
             @if ($searchable)
                 <div class="border-b border-bakery-border p-2">

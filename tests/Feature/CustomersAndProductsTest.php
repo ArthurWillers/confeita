@@ -2,6 +2,7 @@
 
 use App\Models\BakerySetting;
 use App\Models\Customer;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\DemoDataManager;
@@ -100,4 +101,44 @@ test('changing recipe yield recalculates unit cost and suggested price live', fu
         ->assertSeeText('Custa R$ 12,50 para fazer')
         ->assertSeeText('Receita inteira: R$ 25,00 ÷ 2 unidades = R$ 12,50 por unidade.')
         ->assertSeeText('Sugerido com +100% em cima do custo: R$ 25,00');
+});
+
+test('customer history shows item quantities and product list shows cost and profit', function () {
+    $user = User::factory()->create();
+    BakerySetting::factory()->create();
+    $this->actingAs($user);
+
+    $customer = Customer::factory()->create(['name' => 'Cliente Histórico']);
+    $product = Product::factory()->create([
+        'name' => 'Torta de limão',
+        'price_cents' => 8000,
+        'packaging_cost_cents' => 500,
+        'energy_cost_cents' => 500,
+        'yield_quantity' => 1,
+    ]);
+    $product->ingredients()->create([
+        'name' => 'Base e recheio',
+        'quantity_label' => '1 un',
+        'cost_cents' => 2000, // cost = 30,00, profit = 50,00
+    ]);
+
+    $order = Order::factory()->create(['customer_id' => $customer->id, 'total_cents' => 16000]);
+    $order->items()->create([
+        'product_id' => $product->id,
+        'product_name' => $product->name,
+        'unit' => 'un',
+        'quantity' => 2,
+        'unit_price_cents' => 8000,
+        'subtotal_cents' => 16000,
+    ]);
+
+    $this->get(route('customers.show', $customer))
+        ->assertOk()
+        ->assertSeeText('2 un Torta de limão');
+
+    $this->get(route('products.index'))
+        ->assertOk()
+        ->assertSeeText('R$ 80,00')
+        ->assertSeeText('R$ 30,00')
+        ->assertSeeText('R$ 50,00');
 });

@@ -159,7 +159,7 @@ new #[Layout('layouts::app')] #[Title('Cliente')] class extends Component
                         <div class="min-w-0">
                             <p class="text-sm font-bold text-bakery-ink tabular-nums">{{ $order->delivery_at->format('d/m/Y H:i') }}</p>
                             <p class="truncate text-xs text-bakery-muted">
-                                {{ $order->items->pluck('product_name')->implode(', ') }}
+                                {{ $order->items->map(fn ($item) => $item->formattedQuantity().' '.$item->unit.' '.$item->product_name)->implode(', ') }}
                             </p>
                         </div>
                         <div class="shrink-0 text-right">
