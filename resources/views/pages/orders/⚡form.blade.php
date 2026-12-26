@@ -46,7 +46,17 @@ new #[Layout('layouts::app')] #[Title('Nova encomenda')] class extends Component
 
     public function mount(?Order $order = null): void
     {
-        $this->delivery_date = today()->addDay()->format('Y-m-d');
+        $workingDays = BakerySetting::current()->working_days ?? [1, 2, 3, 4, 5, 6];
+        $defaultDate = today()->addDay();
+        if ($workingDays !== []) {
+            for ($i = 0; $i < 7; $i++) {
+                if (in_array($defaultDate->dayOfWeek, $workingDays, true)) {
+                    break;
+                }
+                $defaultDate = $defaultDate->addDay();
+            }
+        }
+        $this->delivery_date = $defaultDate->format('Y-m-d');
 
         if ($order !== null && $order->exists) {
             $order->load('items');
@@ -119,10 +129,9 @@ new #[Layout('layouts::app')] #[Title('Nova encomenda')] class extends Component
     {
         $this->validate([
             'new_customer_name' => ['required', 'string', 'max:120'],
-            'new_customer_phone' => ['required', 'string', 'max:30'],
+            'new_customer_phone' => ['nullable', 'string', 'max:30'],
         ], [
             'new_customer_name.required' => 'Escreva o nome do cliente.',
-            'new_customer_phone.required' => 'Escreva o telefone.',
         ]);
 
         $customer = Customer::query()->create([
@@ -268,9 +277,14 @@ new #[Layout('layouts::app')] #[Title('Nova encomenda')] class extends Component
         </div>
 
         <div class="grid grid-cols-2 gap-3">
-            <flux:input wire:model.live="delivery_date" label="Data" type="date" required />
-            <flux:input wire:model="delivery_time" label="Hora" type="time" required />
+            <flux:input wire:model.live="delivery_date" label="Data (dd/mm/aaaa)" type="date" lang="pt-BR" required />
+            <flux:input wire:model.live="delivery_time" label="Hora (24h)" type="time" lang="pt-BR" required />
         </div>
+        @if ($delivery_date !== '')
+            <p class="text-xs font-medium text-bakery-muted tabular-nums">
+                Entrega marcada para <strong class="text-bakery-ink">{{ \Carbon\Carbon::parse($delivery_date)->locale('pt_BR')->translatedFormat('l, d/m/Y') }}</strong> às <strong class="text-bakery-ink">{{ $delivery_time ?: '15:00' }}</strong>
+            </p>
+        @endif
 
         @if ($capacity && $capacity['is_full'])
             <div role="alert" class="flex items-start gap-2.5 rounded-xl bg-bakery-warning-soft px-4 py-3 text-sm font-medium text-bakery-warning">
@@ -372,7 +386,7 @@ new #[Layout('layouts::app')] #[Title('Nova encomenda')] class extends Component
         <div class="flex flex-col gap-4">
             <h2 class="text-xl font-bold text-bakery-ink">Novo cliente</h2>
             <flux:input wire:model="new_customer_name" label="Nome" placeholder="Ex: Ana Paula" />
-            <flux:input wire:model="new_customer_phone" label="WhatsApp" type="tel" inputmode="tel" placeholder="(11) 99999-8888" />
+            <flux:input wire:model="new_customer_phone" label="WhatsApp (opcional)" type="tel" inputmode="tel" placeholder="(11) 99999-8888" />
             <div class="flex gap-3">
                 <flux:button type="button" wire:click="$set('showNewCustomer', false)" class="flex-1">Cancelar</flux:button>
                 <flux:button type="button" wire:click="createQuickCustomer" variant="primary" class="flex-1 !bg-bakery-accent !text-white font-semibold">Salvar</flux:button>

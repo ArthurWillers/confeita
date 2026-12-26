@@ -23,7 +23,9 @@ use Illuminate\Support\Carbon;
  * @property int $total_cents
  * @property int $deposit_cents
  * @property Carbon|null $deposit_paid_at
+ * @property Carbon|null $balance_paid_at
  * @property string|null $notes
+ * @property array<int, array{from: string, to: string, at: string}>|null $status_history
  * @property bool $is_demo
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -39,7 +41,9 @@ use Illuminate\Support\Carbon;
     'total_cents',
     'deposit_cents',
     'deposit_paid_at',
+    'balance_paid_at',
     'notes',
+    'status_history',
     'is_demo',
 ])]
 class Order extends Model
@@ -59,6 +63,8 @@ class Order extends Model
             'total_cents' => 'integer',
             'deposit_cents' => 'integer',
             'deposit_paid_at' => 'datetime',
+            'balance_paid_at' => 'datetime',
+            'status_history' => 'array',
             'is_demo' => 'boolean',
         ];
     }
@@ -81,7 +87,7 @@ class Order extends Model
 
     public function remainingCents(): int
     {
-        if ($this->status === OrderStatus::Cancelled) {
+        if ($this->status === OrderStatus::Cancelled || $this->balance_paid_at !== null) {
             return 0;
         }
 
@@ -95,5 +101,29 @@ class Order extends Model
     public function isDepositPaid(): bool
     {
         return $this->deposit_paid_at !== null;
+    }
+
+    public function isBalancePaid(): bool
+    {
+        return $this->balance_paid_at !== null;
+    }
+
+    public function transitionTo(OrderStatus $newStatus): void
+    {
+        if ($this->status === $newStatus) {
+            return;
+        }
+
+        $history = is_array($this->status_history) ? $this->status_history : [];
+        $history[] = [
+            'from' => $this->status->value,
+            'to' => $newStatus->value,
+            'at' => now('America/Sao_Paulo')->toIso8601String(),
+        ];
+
+        $this->update([
+            'status' => $newStatus,
+            'status_history' => $history,
+        ]);
     }
 }

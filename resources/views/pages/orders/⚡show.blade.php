@@ -18,6 +18,10 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
 
     public bool $showCancelModal = false;
 
+    public bool $showRollbackModal = false;
+
+    public ?string $pendingRollbackStatus = null;
+
     public function mount(Order $order): void
     {
         $this->order = $order->load(['customer', 'items']);
@@ -33,19 +37,44 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
             return;
         }
 
-        $this->order->update(['status' => $next]);
+        $this->order->transitionTo($next);
         $this->order->refresh()->load(['customer', 'items']);
     }
 
     public function setStatus(string $status): void
     {
         $enum = OrderStatus::tryFrom($status);
-        if ($enum === null) {
+        if ($enum === null || $enum === $this->order->status) {
             return;
         }
 
-        $this->order->update(['status' => $enum]);
+        if ($enum !== OrderStatus::Cancelled && $enum->stepIndex() < $this->order->status->stepIndex()) {
+            $this->pendingRollbackStatus = $enum->value;
+            $this->showRollbackModal = true;
+
+            return;
+        }
+
+        $this->order->transitionTo($enum);
         $this->order->refresh()->load(['customer', 'items']);
+    }
+
+    public function confirmRollbackStatus(): void
+    {
+        if ($this->pendingRollbackStatus === null) {
+            $this->showRollbackModal = false;
+
+            return;
+        }
+
+        $enum = OrderStatus::tryFrom($this->pendingRollbackStatus);
+        if ($enum !== null) {
+            $this->order->transitionTo($enum);
+            $this->order->refresh()->load(['customer', 'items']);
+        }
+
+        $this->pendingRollbackStatus = null;
+        $this->showRollbackModal = false;
     }
 
     public function openCancelModal(): void
@@ -59,8 +88,23 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
 
     public function cancelOrder(): void
     {
-        $this->order->update(['status' => OrderStatus::Cancelled]);
+        $this->order->transitionTo(OrderStatus::Cancelled);
         $this->showCancelModal = false;
+        $this->order->refresh()->load(['customer', 'items']);
+    }
+
+    public function markBalancePaid(): void
+    {
+        if ($this->order->status === OrderStatus::Cancelled) {
+            return;
+        }
+
+        $updates = ['balance_paid_at' => now()];
+        if ($this->order->deposit_cents > 0 && ! $this->order->isDepositPaid()) {
+            $updates['deposit_paid_at'] = now();
+        }
+
+        $this->order->update($updates);
         $this->order->refresh()->load(['customer', 'items']);
     }
 
@@ -71,15 +115,13 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
         }
 
         $willBePaid = ! $this->order->isDepositPaid();
-        $updates = [
+        $this->order->update([
             'deposit_paid_at' => $willBePaid ? now() : null,
-        ];
+        ]);
 
         if ($willBePaid && $this->order->status === OrderStatus::Pending) {
-            $updates['status'] = OrderStatus::Confirmed;
+            $this->order->transitionTo(OrderStatus::Confirmed);
         }
-
-        $this->order->update($updates);
 
         $this->pixTarget = $willBePaid ? 'total' : 'deposit';
         $this->order->refresh()->load(['customer', 'items']);
@@ -238,6 +280,22 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
             </button>
         @endif
 
+        @if ($order->status === OrderStatus::Delivered && $order->remainingCents() > 0)
+            <flux:button
+                type="button"
+                wire:click="markBalancePaid"
+                variant="primary"
+                class="w-full !bg-bakery-success !text-white text-base font-semibold"
+            >
+                Baixar pagamento restante ({{ $money::format($order->remainingCents()) }})
+            </flux:button>
+        @elseif ($order->isBalancePaid())
+            <div class="flex items-center gap-2 rounded-xl bg-bakery-success-soft px-4 py-3 text-sm font-semibold text-bakery-success">
+                <flux:icon.check-circle variant="solid" class="size-5 shrink-0" />
+                <span>Pagamento quitado em {{ $order->balance_paid_at?->copy()->timezone('America/Sao_Paulo')->format('d/m/Y \à\s H:i') }}.</span>
+            </div>
+        @endif
+
         @if ($order->status !== OrderStatus::Cancelled && $nextStatus)
             <flux:button
                 type="button"
@@ -247,6 +305,22 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
             >
                 Avançar para: {{ $nextStatus->label() }}
             </flux:button>
+        @endif
+
+        @if (! empty($order->status_history))
+            <div class="rounded-xl border border-bakery-border/80 bg-bakery-bg p-3.5 text-xs">
+                <p class="font-bold uppercase tracking-wide text-bakery-muted">Histórico de etapas</p>
+                <ul class="mt-2 flex flex-col gap-1 text-bakery-muted">
+                    @foreach (array_reverse($order->status_history) as $entry)
+                        @php($fromLabel = OrderStatus::tryFrom($entry['from'] ?? '')?->label() ?? ($entry['from'] ?? ''))
+                        @php($toLabel = OrderStatus::tryFrom($entry['to'] ?? '')?->label() ?? ($entry['to'] ?? ''))
+                        @php($atFormatted = isset($entry['at']) ? \Carbon\Carbon::parse($entry['at'])->timezone('America/Sao_Paulo')->format('d/m H:i') : '')
+                        <li class="tabular-nums">
+                            <span class="font-semibold text-bakery-ink">{{ $atFormatted }}</span> · {{ $fromLabel }} → <strong class="text-bakery-ink">{{ $toLabel }}</strong>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
         @endif
     </section>
 
@@ -349,4 +423,22 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
             </div>
         </flux:modal>
     @endif
+
+    <flux:modal wire:model="showRollbackModal" class="max-w-md">
+        @php($targetRollback = $pendingRollbackStatus ? OrderStatus::tryFrom($pendingRollbackStatus) : null)
+        <div class="flex flex-col gap-4">
+            <h2 class="text-lg font-bold text-bakery-ink">Voltar etapa da encomenda?</h2>
+            <p class="text-sm text-bakery-muted">
+                Você está voltando de <strong>{{ $order->status->label() }}</strong> para <strong>{{ $targetRollback?->label() ?? '' }}</strong>. Essa mudança ficará registrada no histórico.
+            </p>
+            <div class="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <flux:button type="button" wire:click="$set('showRollbackModal', false)" class="font-semibold">
+                    Cancelar
+                </flux:button>
+                <flux:button type="button" wire:click="confirmRollbackStatus" variant="primary" class="!bg-bakery-accent !text-white font-semibold">
+                    Voltar para {{ $targetRollback?->label() ?? '' }}
+                </flux:button>
+            </div>
+        </div>
+    </flux:modal>
 </div>

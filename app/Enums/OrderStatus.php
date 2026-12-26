@@ -46,6 +46,18 @@ enum OrderStatus: string
         };
     }
 
+    public function stepIndex(): int
+    {
+        return match ($this) {
+            self::Pending => 0,
+            self::Confirmed => 1,
+            self::Preparing => 2,
+            self::Ready => 3,
+            self::Delivered => 4,
+            self::Cancelled => -1,
+        };
+    }
+
     /**
      * @return array<int, self>
      */
