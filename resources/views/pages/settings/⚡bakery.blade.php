@@ -2,6 +2,7 @@
 
 use App\Models\BakerySetting;
 use App\Services\DemoDataManager;
+use App\Support\Phone;
 use App\Support\PixKeyValidator;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
@@ -21,6 +22,8 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
     public string $pix_key = '';
 
     public string $pix_city = '';
+
+    public string $working_hours = '09:00 às 18:00';
 
     public int $daily_order_limit = 5;
 
@@ -79,6 +82,7 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
             'pix_recipient' => ['nullable', 'string', 'max:100'],
             'pix_key' => ['nullable', 'string', 'max:140'],
             'pix_city' => ['nullable', 'string', 'max:40'],
+            'working_hours' => ['nullable', 'string', 'max:40'],
             'daily_order_limit' => ['required', 'integer', 'min:1', 'max:100'],
             'default_margin_percent' => ['required', 'integer', 'min:0', 'max:1000'],
         ], [
@@ -95,6 +99,7 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
             'pix_recipient' => trim($validated['pix_recipient'] ?? ''),
             'pix_key' => $parsedPix['normalized'] ?? '',
             'pix_city' => trim($validated['pix_city'] ?? ''),
+            'working_hours' => trim($validated['working_hours'] ?? '') !== '' ? trim($validated['working_hours']) : '09:00 às 18:00',
             'daily_order_limit' => $validated['daily_order_limit'],
             'default_margin_percent' => $validated['default_margin_percent'],
             'working_days' => $this->working_days !== [] ? array_values($this->working_days) : [1, 2, 3, 4, 5, 6],
@@ -128,6 +133,7 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
         $this->pix_recipient = $setting->pix_recipient;
         $this->pix_key = $setting->pix_key;
         $this->pix_city = $setting->pix_city;
+        $this->working_hours = filled($setting->working_hours) ? $setting->working_hours : '09:00 às 18:00';
         $this->daily_order_limit = max(1, $setting->daily_order_limit);
         $this->default_margin_percent = max(0, $setting->default_margin_percent);
         $this->working_days = $setting->working_days ?? [2, 3, 4, 5, 6];
@@ -178,6 +184,10 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
             }
         }
 
+        $displayMenuName = PixKeyValidator::isRealName($this->bakery_name) && (trim($this->pix_key) === '' || trim($this->bakery_name) !== trim($this->pix_key))
+            ? trim($this->bakery_name)
+            : 'Confeita';
+
         return [
             'liveFieldErrors' => $liveFieldErrors,
             'parsedPix' => $parsedPix,
@@ -185,170 +195,228 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
             'pixPreviewIssues' => $pixPreviewIssues,
             'pixRecipientPreview' => PixKeyValidator::previewMerchantName($recipientSource),
             'pixCityPreview' => PixKeyValidator::previewCity($this->pix_city),
+            'displayMenuName' => $displayMenuName,
+            'formattedWhatsapp' => Phone::format($this->whatsapp),
         ];
     }
 };
 ?>
 
 <div class="flex flex-col gap-5">
-    <form wire:submit="save" class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
-        <h1 class="text-xl font-bold text-bakery-ink">Dados da confeitaria</h1>
+    <div>
+        <h1 class="text-2xl font-bold tracking-tight text-bakery-ink">Configurações da confeitaria</h1>
+        <p class="mt-0.5 text-sm text-bakery-muted">Preencha os 3 blocos abaixo. As prévias do Pix e do cardápio atualizam na hora.</p>
+    </div>
 
-        <div class="flex flex-col gap-1">
-            <flux:input wire:model.live.debounce.250ms="bakery_name" label="Nome da confeitaria (aparece no topo e no cardápio)" placeholder="Ex: Doces da Casa" required />
-            @if (isset($liveFieldErrors['bakery_name']))
-                <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $liveFieldErrors['bakery_name'] }}</p>
-            @endif
-        </div>
-        <div class="flex flex-col gap-1">
-            <flux:input wire:model.live.debounce.250ms="owner_name" label="Seu nome (aparece na saudação e nas mensagens)" placeholder="Ex: João" />
-            @if (isset($liveFieldErrors['owner_name']))
-                <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $liveFieldErrors['owner_name'] }}</p>
-            @endif
-        </div>
-        <flux:input wire:model.live.debounce.250ms="whatsapp" label="WhatsApp (com DDD)" type="tel" inputmode="tel" placeholder="(11) 99999-8888" />
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        <form wire:submit="save" class="flex flex-col gap-5 lg:col-span-7">
+            <section class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+                <h2 class="text-base font-bold text-bakery-ink">1. Identidade</h2>
 
-        <div class="mt-2 border-t border-bakery-border pt-4">
-            <h2 class="text-base font-bold text-bakery-ink">Dados para cobrar no Pix</h2>
-            <p class="mt-0.5 text-xs text-bakery-muted">A chave Pix aparece só nas telas de cobrança e nunca no topo do app nem no cardápio.</p>
-        </div>
-
-        <div class="flex flex-col gap-1">
-            <flux:input
-                wire:model.live.debounce.250ms="pix_recipient"
-                label="Nome do recebedor no Pix"
-                placeholder="Ex: João da Silva (se vazio, usa o nome da confeitaria)"
-            />
-            @if (isset($liveFieldErrors['pix_recipient']))
-                <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $liveFieldErrors['pix_recipient'] }}</p>
-            @endif
-        </div>
-        <div class="flex flex-col gap-1">
-            <flux:input
-                wire:model.live.debounce.250ms="pix_key"
-                label="Chave Pix"
-                placeholder="CPF, CNPJ, e-mail, +5511999998888 ou chave aleatória"
-            />
-            @if (isset($liveFieldErrors['pix_key']))
-                <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $liveFieldErrors['pix_key'] }}</p>
-            @endif
-        </div>
-        <div class="flex flex-col gap-1">
-            <flux:input
-                wire:model.live.debounce.250ms="pix_city"
-                label="Cidade (sai no QR Code Pix)"
-                placeholder="Ex: São Paulo"
-            />
-            @if (isset($liveFieldErrors['pix_city']))
-                <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $liveFieldErrors['pix_city'] }}</p>
-            @endif
-        </div>
-
-        @if (trim($pix_key) !== '')
-            @if (! $isPixPreviewValid)
-                <div role="alert" class="rounded-xl border border-bakery-danger/40 bg-bakery-danger-soft/50 p-4">
-                    <p class="text-xs font-bold text-bakery-danger">
-                        Pix incompleto ou inválido. Corrija antes de cobrar:
-                    </p>
-                    <ul class="mt-1.5 list-disc pl-5 text-xs font-medium text-bakery-danger">
-                        @foreach ($pixPreviewIssues as $issue)
-                            <li>{{ $issue }}</li>
-                        @endforeach
-                    </ul>
+                <div class="flex flex-col gap-1">
+                    <flux:input wire:model.live.debounce.250ms="bakery_name" label="Nome da confeitaria (topo do app e cardápio)" placeholder="Ex: Doces da Casa" required />
+                    @if (isset($liveFieldErrors['bakery_name']))
+                        <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $liveFieldErrors['bakery_name'] }}</p>
+                    @endif
                 </div>
-            @else
-                <div class="rounded-xl border border-bakery-success/30 bg-bakery-success-soft/50 p-4">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">
-                            Como aparece para quem paga o Pix
-                        </p>
-                        <span class="rounded-full bg-bakery-success-soft px-2.5 py-0.5 text-[11px] font-bold text-bakery-success">
-                            Pronto para gerar QR Code
-                        </span>
+
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div class="flex flex-col gap-1">
+                        <flux:input wire:model.live.debounce.250ms="owner_name" label="Seu nome" placeholder="Ex: João" />
+                        @if (isset($liveFieldErrors['owner_name']))
+                            <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $liveFieldErrors['owner_name'] }}</p>
+                        @endif
                     </div>
-                    <dl class="mt-2.5 grid grid-cols-1 gap-1.5 text-sm sm:grid-cols-2">
-                        <div>
-                            <dt class="text-xs text-bakery-muted">Recebedor</dt>
-                            <dd class="font-bold text-bakery-ink">{{ $pixRecipientPreview }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-bakery-muted">Cidade</dt>
-                            <dd class="font-bold text-bakery-ink">{{ $pixCityPreview }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-bakery-muted">Chave ({{ $parsedPix['label'] }})</dt>
-                            <dd class="font-semibold break-all text-bakery-success">{{ $parsedPix['normalized'] }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-bakery-muted">Exemplo de valor</dt>
-                            <dd class="font-bold tabular-nums text-bakery-ink">R$ 50,00</dd>
-                        </div>
-                    </dl>
+                    <flux:input wire:model.live.debounce.250ms="whatsapp" label="WhatsApp (com DDD)" type="tel" inputmode="tel" placeholder="(11) 99999-8888" />
                 </div>
-            @endif
-        @endif
+            </section>
 
-        <div class="grid grid-cols-2 gap-3">
-            <flux:input wire:model="daily_order_limit" label="Limite por dia" type="number" min="1" max="100" inputmode="numeric" />
-            <flux:input wire:model="default_margin_percent" label="Acréscimo padrão sobre o custo (%)" type="number" min="0" max="1000" inputmode="numeric" />
-        </div>
+            <section class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+                <div>
+                    <h2 class="text-base font-bold text-bakery-ink">2. Cobrança Pix</h2>
+                    <p class="mt-0.5 text-xs text-bakery-muted">A chave Pix aparece só na cobrança e nunca no topo do app nem no cardápio.</p>
+                </div>
 
-        <flux:field>
-            <flux:label>Dias que aceita encomenda</flux:label>
-            <div class="grid grid-cols-4 gap-2 sm:grid-cols-7">
-                @foreach ($this->availableDays() as $dayNum => $dayLabel)
-                    @php($selected = in_array($dayNum, $working_days, true))
-                    <button
-                        type="button"
-                        wire:key="cfg-day-{{ $dayNum }}"
-                        wire:click="toggleDay({{ $dayNum }})"
-                        class="flex min-h-[48px] items-center justify-center rounded-xl border text-sm font-bold {{ $selected ? 'border-bakery-accent bg-bakery-accent text-white' : 'border-bakery-border bg-bakery-bg text-bakery-ink' }}"
-                    >
-                        {{ $dayLabel }}
-                    </button>
-                @endforeach
-            </div>
-        </flux:field>
+                <div class="flex flex-col gap-1">
+                    <flux:input
+                        wire:model.live.debounce.250ms="pix_recipient"
+                        label="Nome do recebedor no Pix"
+                        placeholder="Ex: João da Silva (se vazio, usa o nome da confeitaria)"
+                    />
+                    @if (isset($liveFieldErrors['pix_recipient']))
+                        <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $liveFieldErrors['pix_recipient'] }}</p>
+                    @endif
+                </div>
 
-        <flux:button
-            type="submit"
-            variant="primary"
-            :disabled="$liveFieldErrors !== []"
-            class="w-full !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark text-base font-semibold disabled:opacity-50"
-        >
-            Salvar configurações
-        </flux:button>
-    </form>
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div class="flex flex-col gap-1">
+                        <flux:input
+                            wire:model.live.debounce.250ms="pix_key"
+                            label="Chave Pix"
+                            placeholder="CPF, CNPJ, e-mail, +5511999998888 ou aleatória"
+                        />
+                        @if (isset($liveFieldErrors['pix_key']))
+                            <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $liveFieldErrors['pix_key'] }}</p>
+                        @endif
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <flux:input
+                            wire:model.live.debounce.250ms="pix_city"
+                            label="Cidade (sai no QR Code Pix)"
+                            placeholder="Ex: São Paulo"
+                        />
+                        @if (isset($liveFieldErrors['pix_city']))
+                            <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $liveFieldErrors['pix_city'] }}</p>
+                        @endif
+                    </div>
+                </div>
+            </section>
 
-    <section class="flex flex-col gap-3 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
-        <h2 class="text-lg font-bold text-bakery-ink">Dados de exemplo e início</h2>
-        <p class="text-sm text-bakery-muted">
-            Os dados de exemplo ajudam a testar as telas. Apagar remove apenas os registros de teste.
-        </p>
+            <section class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+                <h2 class="text-base font-bold text-bakery-ink">3. Agenda e precificação</h2>
 
-        <div class="flex flex-col gap-2.5">
-            <flux:button type="button" wire:click="seedDemo" class="w-full font-semibold">
-                Carregar dados de exemplo
-            </flux:button>
+                <flux:field>
+                    <flux:label>Dias que aceita encomenda</flux:label>
+                    <div class="grid grid-cols-4 gap-2 sm:grid-cols-7">
+                        @foreach ($this->availableDays() as $dayNum => $dayLabel)
+                            @php($selected = in_array($dayNum, $working_days, true))
+                            <button
+                                type="button"
+                                wire:key="cfg-day-{{ $dayNum }}"
+                                wire:click="toggleDay({{ $dayNum }})"
+                                class="flex min-h-[48px] items-center justify-center rounded-xl border text-sm font-bold {{ $selected ? 'border-bakery-accent bg-bakery-accent text-white' : 'border-bakery-border bg-bakery-bg text-bakery-ink' }}"
+                            >
+                                {{ $dayLabel }}
+                            </button>
+                        @endforeach
+                    </div>
+                </flux:field>
 
-            @if ($isDemoSeeded)
-                <flux:button
-                    type="button"
-                    wire:click="clearDemo"
-                    wire:confirm="Apagar todos os dados de exemplo?"
-                    class="w-full !text-bakery-danger font-semibold"
-                >
-                    Apagar dados de exemplo
-                </flux:button>
-            @endif
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <flux:input wire:model.live.debounce.250ms="working_hours" label="Horário de atendimento" placeholder="09:00 às 18:00" />
+                    <flux:input wire:model="daily_order_limit" label="Limite por dia" type="number" min="1" max="100" inputmode="numeric" />
+                    <flux:input wire:model="default_margin_percent" label="Acréscimo padrão (%)" type="number" min="0" max="1000" inputmode="numeric" />
+                </div>
+            </section>
 
-            <a
-                href="{{ route('onboarding') }}"
-                wire:navigate
-                class="flex min-h-[48px] w-full items-center justify-center rounded-xl border border-bakery-border bg-bakery-bg text-base font-semibold text-bakery-ink hover:bg-bakery-surface-muted"
+            <flux:button
+                type="submit"
+                variant="primary"
+                :disabled="$liveFieldErrors !== []"
+                class="w-full !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark text-base font-semibold disabled:opacity-50"
             >
-                Refazer passo a passo inicial
-            </a>
+                Salvar configurações
+            </flux:button>
+        </form>
+
+        <div class="flex flex-col gap-5 lg:col-span-5 lg:sticky lg:top-6">
+            <section class="flex flex-col gap-3 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+                <h2 class="text-sm font-bold text-bakery-ink">Prévia ao vivo do Pix</h2>
+
+                @if (trim($pix_key) === '')
+                    <p class="rounded-xl bg-bakery-bg p-3.5 text-xs text-bakery-muted">
+                        Preencha sua chave Pix para ver como aparece para quem paga.
+                    </p>
+                @elseif (! $isPixPreviewValid)
+                    <div role="alert" class="rounded-xl border border-bakery-danger/40 bg-bakery-danger-soft/50 p-4">
+                        <p class="text-xs font-bold text-bakery-danger">
+                            Pix incompleto ou inválido. Corrija antes de cobrar:
+                        </p>
+                        <ul class="mt-1.5 list-disc pl-5 text-xs font-medium text-bakery-danger">
+                            @foreach ($pixPreviewIssues as $issue)
+                                <li>{{ $issue }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @else
+                    <div class="rounded-xl border border-bakery-success/30 bg-bakery-success-soft/50 p-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">
+                                Como aparece para quem paga o Pix
+                            </p>
+                            <span class="rounded-full bg-bakery-success-soft px-2.5 py-0.5 text-[11px] font-bold text-bakery-success">
+                                Pronto para gerar QR Code
+                            </span>
+                        </div>
+                        <dl class="mt-2.5 grid grid-cols-1 gap-1.5 text-sm sm:grid-cols-2">
+                            <div>
+                                <dt class="text-xs text-bakery-muted">Recebedor</dt>
+                                <dd class="font-bold text-bakery-ink">{{ $pixRecipientPreview }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs text-bakery-muted">Cidade</dt>
+                                <dd class="font-bold text-bakery-ink">{{ $pixCityPreview }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs text-bakery-muted">Chave ({{ $parsedPix['label'] }})</dt>
+                                <dd class="font-semibold break-all text-bakery-success">{{ $parsedPix['normalized'] }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs text-bakery-muted">Exemplo de valor</dt>
+                                <dd class="font-bold tabular-nums text-bakery-ink">R$ 50,00</dd>
+                            </div>
+                        </dl>
+                    </div>
+                @endif
+            </section>
+
+            <section class="flex flex-col gap-3 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+                <h2 class="text-sm font-bold text-bakery-ink">Prévia ao vivo do cardápio</h2>
+
+                <div class="rounded-xl border border-bakery-border bg-bakery-bg p-3.5">
+                    <div class="rounded-xl bg-bakery-accent px-4 py-4 text-center text-white">
+                        <div class="mx-auto mb-2 flex size-9 items-center justify-center rounded-lg bg-white/20 text-base font-bold">
+                            {{ mb_strtoupper(mb_substr($displayMenuName, 0, 1)) }}
+                        </div>
+                        <p class="text-lg font-bold leading-tight">{{ $displayMenuName }}</p>
+                        <p class="mt-0.5 text-[10px] font-semibold tracking-wider text-white/85 uppercase">Cardápio para encomendas</p>
+                    </div>
+
+                    <div class="mt-3 rounded-xl border border-bakery-border bg-bakery-surface px-3 py-2.5 text-center">
+                        <p class="text-xs font-bold text-bakery-ink">{{ $displayMenuName }}</p>
+                        @if ($formattedWhatsapp !== '')
+                            <p class="mt-0.5 text-xs font-bold text-bakery-accent">WhatsApp: {{ $formattedWhatsapp }}</p>
+                        @else
+                            <p class="mt-0.5 text-xs text-bakery-danger">Informe o WhatsApp para aparecer no rodapé</p>
+                        @endif
+                        @if (trim($working_hours) !== '')
+                            <p class="mt-0.5 text-[11px] text-bakery-muted">Atendimento: {{ $working_hours }}</p>
+                        @endif
+                    </div>
+                </div>
+            </section>
+
+            <section class="flex flex-col gap-3 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+                <h2 class="text-base font-bold text-bakery-ink">Dados de exemplo e início</h2>
+                <p class="text-sm text-bakery-muted">
+                    Use dados de exemplo só se quiser testar telas. Apagar remove apenas os registros de teste.
+                </p>
+
+                <div class="flex flex-col gap-2.5">
+                    <flux:button type="button" wire:click="seedDemo" class="w-full font-semibold">
+                        Carregar dados de exemplo
+                    </flux:button>
+
+                    @if ($isDemoSeeded)
+                        <flux:button
+                            type="button"
+                            wire:click="clearDemo"
+                            wire:confirm="Apagar todos os dados de exemplo?"
+                            class="w-full !text-bakery-danger font-semibold"
+                        >
+                            Apagar dados de exemplo
+                        </flux:button>
+                    @endif
+
+                    <a
+                        href="{{ route('onboarding') }}"
+                        wire:navigate
+                        class="flex min-h-[48px] w-full items-center justify-center rounded-xl border border-bakery-border bg-bakery-bg text-sm font-semibold text-bakery-ink hover:bg-bakery-surface-muted"
+                    >
+                        Refazer passo a passo inicial
+                    </a>
+                </div>
+            </section>
         </div>
-    </section>
+    </div>
 </div>

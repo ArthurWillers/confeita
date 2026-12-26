@@ -40,18 +40,22 @@ test('bakery settings save valid pix and show preview', function () {
     Livewire::test('pages::settings.bakery')
         ->set('bakery_name', 'Doces do João')
         ->set('owner_name', 'João')
+        ->set('working_hours', '08:00 às 19:00')
         ->set('pix_recipient', 'João da Silva')
         ->set('pix_key', '+5511999998888')
         ->set('pix_city', 'Campinas')
         ->assertSeeText('JOAO DA SILVA')
         ->assertSeeText('CAMPINAS')
         ->assertSeeText('Telefone')
+        ->assertSeeText('Prévia ao vivo do cardápio')
+        ->assertSeeText('08:00 às 19:00')
         ->call('save')
         ->assertHasNoErrors();
 
     $setting = BakerySetting::current();
     expect($setting->bakery_name)->toBe('Doces do João')
         ->and($setting->pix_recipient)->toBe('João da Silva')
+        ->and($setting->working_hours)->toBe('08:00 às 19:00')
         ->and($setting->pix_key)->toBe('+5511999998888')
         ->and($setting->pix_city)->toBe('Campinas')
         ->and($setting->hasValidPixConfiguration())->toBeTrue();

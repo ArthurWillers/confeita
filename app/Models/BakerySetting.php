@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string $pix_city
  * @property array<int, string>|null $categories
  * @property array<int, int>|null $working_days
+ * @property string $working_hours
  * @property int $daily_order_limit
  * @property int $default_margin_percent
  * @property Carbon|null $onboarding_completed_at
@@ -39,6 +40,7 @@ use Illuminate\Support\Carbon;
     'pix_city',
     'categories',
     'working_days',
+    'working_hours',
     'daily_order_limit',
     'default_margin_percent',
     'onboarding_completed_at',
@@ -85,6 +87,7 @@ class BakerySetting extends Model
             'pix_city' => '',
             'categories' => ['bolos', 'doces'],
             'working_days' => [1, 2, 3, 4, 5, 6],
+            'working_hours' => '09:00 às 18:00',
             'daily_order_limit' => 5,
             'default_margin_percent' => 100,
             'is_demo_seeded' => false,
