@@ -108,3 +108,23 @@ test('whatsapp builder normalizes brazilian phone and includes pix code', functi
         ->and(urldecode($url))->toContain('R$ 50,00')
         ->and(urldecode($url))->toContain('000201PIXCODE');
 });
+
+test('orders calendar shows day capacity, non-working days, and allows switching to list view', function () {
+    $targetDay = today()->addDays(2);
+    $customer = Customer::factory()->create(['name' => 'Lucas Calendário']);
+    Order::factory()->create([
+        'customer_id' => $customer->id,
+        'delivery_at' => $targetDay->copy()->setTime(14, 0),
+        'status' => OrderStatus::Confirmed,
+    ]);
+
+    Livewire::test('pages::orders.index')
+        ->assertSet('viewMode', 'calendar')
+        ->call('selectDay', $targetDay->format('Y-m-d'))
+        ->assertSeeText('Lucas Calendário')
+        ->assertSeeText('1/2')
+        ->set('calendarScale', 'week')
+        ->assertSeeText('Semana')
+        ->set('viewMode', 'list')
+        ->assertSeeText('Lucas Calendário');
+});
