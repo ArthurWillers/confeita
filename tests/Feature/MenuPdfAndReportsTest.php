@@ -129,7 +129,13 @@ test('menu blocks invalid settings, flags outdated pdf after product edit, and e
         'generatedAt' => '26/12/2026 às 16:00',
     ])->render();
 
-    expect($html)->toContain('data:image/png;base64,');
+    expect($html)
+        ->toContain('data:image/png;base64,')
+        ->toContain('brand-mark-table');
+
+    $pdfBytes = Storage::disk('public')->get('cardapio.pdf');
+    expect($pdfBytes)->toStartWith('%PDF')
+        ->and(strlen($pdfBytes))->toBeGreaterThan(1000);
 
     // 3. Alterar produto depois da geração marca o PDF como desatualizado
     BakerySetting::current()->update(['menu_pdf_generated_at' => now('America/Sao_Paulo')->subMinutes(5)]);
@@ -137,7 +143,10 @@ test('menu blocks invalid settings, flags outdated pdf after product edit, and e
 
     Livewire::test('pages::menu.index')
         ->assertSeeText('O PDF salvo está desatualizado')
-        ->assertSee('products/torta.png');
+        ->assertSee('products/torta.png')
+        ->assertSeeText('Tortas')
+        ->assertSeeText('Torta de morango')
+        ->assertSeeText('R$ 90,00');
 });
 
 test('reports page ranks customers by value and order count accurately', function () {

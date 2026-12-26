@@ -30,16 +30,21 @@
             margin-bottom: 18px;
             text-align: center;
         }
-        .brand-mark {
-            display: inline-block;
-            padding: 8px 14px;
-            border-radius: 12px;
-            background: rgba(255, 255, 255, 0.22);
-            color: #FFFFFF;
+        .brand-mark-table {
+            margin: 0 auto 10px auto;
+            border-collapse: collapse;
+        }
+        .brand-mark-cell {
+            width: 40px;
+            height: 40px;
+            background: #B54B61;
+            border-radius: 10px;
+            text-align: center;
+            vertical-align: middle;
             font-size: 20px;
             font-weight: bold;
-            line-height: 1;
-            margin-bottom: 10px;
+            color: #FFFFFF;
+            padding: 0;
         }
         .header h1 {
             margin: 0;
@@ -74,7 +79,7 @@
         }
         .photo-full {
             width: 100%;
-            height: 175px;
+            height: 170px;
             object-fit: cover;
             display: block;
             border-bottom: 1px solid #E5D9DF;
@@ -171,7 +176,11 @@
 </head>
 <body>
     <div class="header">
-        <div class="brand-mark">{{ mb_strtoupper(mb_substr($displayBakeryName, 0, 1)) }}</div>
+        <table class="brand-mark-table">
+            <tr>
+                <td class="brand-mark-cell">{{ mb_strtoupper(mb_substr($displayBakeryName, 0, 1)) }}</td>
+            </tr>
+        </table>
         <h1>{{ $displayBakeryName }}</h1>
         <p class="header-sub">CARDÁPIO PARA ENCOMENDAS</p>
     </div>
