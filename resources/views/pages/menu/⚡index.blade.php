@@ -16,7 +16,15 @@ new #[Layout('layouts::app')] #[Title('Cardápio em PDF')] class extends Compone
 {
     public function generate(): void
     {
-        BakerySetting::current()->update(['menu_pdf_status' => 'generating']);
+        $setting = BakerySetting::current();
+        $issues = $setting->menuIssues();
+        if ($issues !== []) {
+            $this->addError('menu', implode(' ', $issues));
+
+            return;
+        }
+
+        $setting->update(['menu_pdf_status' => 'generating']);
         GenerateMenuPdf::dispatch();
     }
 
@@ -37,12 +45,20 @@ new #[Layout('layouts::app')] #[Title('Cardápio em PDF')] class extends Compone
             && Storage::disk('public')->exists($setting->menu_pdf_path);
 
         $displayBakeryName = $setting->displayBakeryName();
+        $menuIssues = $setting->menuIssues();
+        $isOutdated = $hasFile && $setting->isMenuPdfOutdated();
 
         $generatedAtBr = $setting->menu_pdf_generated_at?->copy()->timezone('America/Sao_Paulo');
+        $previewTimestamp = (! $hasFile || $isOutdated)
+            ? 'Prévia ao vivo · '.now('America/Sao_Paulo')->format('d/m/Y \à\s H:i').' (Brasília)'
+            : 'Atualizado em '.($generatedAtBr?->format('d/m/Y \à\s H:i') ?? now('America/Sao_Paulo')->format('d/m/Y \à\s H:i')).' (Brasília)';
 
         return [
             'setting' => $setting,
             'displayBakeryName' => $displayBakeryName,
+            'menuIssues' => $menuIssues,
+            'isOutdated' => $isOutdated,
+            'previewTimestamp' => $previewTimestamp,
             'formattedPhone' => Phone::format($setting->whatsapp),
             'products' => $products,
             'groupedProducts' => $groupedProducts,
@@ -66,19 +82,28 @@ new #[Layout('layouts::app')] #[Title('Cardápio em PDF')] class extends Compone
                     </p>
                 </div>
 
-                @if (! \App\Support\PixKeyValidator::isRealName($setting->bakery_name))
-                    <div class="rounded-xl border border-bakery-warning/30 bg-bakery-warning-soft px-4 py-3 text-sm text-bakery-warning">
-                        Configure o nome real da confeitaria e seu WhatsApp antes de gerar o cardápio.
-                        <a href="{{ route('bakery.settings') }}" wire:navigate class="font-bold underline">Abrir configurações</a>
+                @if ($menuIssues !== [])
+                    <div role="alert" class="rounded-xl border border-bakery-danger/40 bg-bakery-danger-soft px-4 py-3 text-sm text-bakery-danger">
+                        <p class="font-bold">Corrija antes de gerar o cardápio:</p>
+                        <ul class="mt-1 list-disc pl-5 text-xs">
+                            @foreach ($menuIssues as $issue)
+                                <li>{{ $issue }}</li>
+                            @endforeach
+                        </ul>
+                        <a href="{{ route('bakery.settings') }}" wire:navigate class="mt-2 inline-block text-xs font-bold underline">Abrir configurações</a>
                     </div>
                 @endif
+
+                @error('menu')
+                    <p role="alert" class="rounded-xl bg-bakery-danger-soft px-4 py-3 text-xs font-semibold text-bakery-danger">{{ $message }}</p>
+                @enderror
 
                 <flux:button
                     type="button"
                     wire:click="generate"
-                    :disabled="$isGenerating"
+                    :disabled="$isGenerating || $menuIssues !== []"
                     variant="primary"
-                    class="w-full !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark text-base font-semibold"
+                    class="w-full !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark text-base font-semibold disabled:opacity-50"
                 >
                     @if ($isGenerating)
                         Gerando cardápio...
@@ -94,9 +119,16 @@ new #[Layout('layouts::app')] #[Title('Cardápio em PDF')] class extends Compone
                 @endif
 
                 @if ($hasFile)
-                    <div class="flex flex-col gap-2 rounded-xl bg-bakery-success-soft p-4">
-                        <p class="text-sm font-bold text-bakery-success">
-                            Cardápio pronto
+                    @if ($isOutdated)
+                        <div role="alert" class="rounded-xl border border-bakery-warning/40 bg-bakery-warning-soft px-4 py-3 text-sm text-bakery-warning">
+                            <p class="font-bold">O PDF salvo está desatualizado</p>
+                            <p class="mt-0.5 text-xs">Você alterou produtos depois de gerar o arquivo anterior. Gere um novo PDF antes de enviar.</p>
+                        </div>
+                    @endif
+
+                    <div class="flex flex-col gap-2 rounded-xl {{ $isOutdated ? 'bg-bakery-bg border border-bakery-border' : 'bg-bakery-success-soft' }} p-4">
+                        <p class="text-sm font-bold {{ $isOutdated ? 'text-bakery-ink' : 'text-bakery-success' }}">
+                            {{ $isOutdated ? 'Último PDF salvo (desatualizado)' : 'Cardápio pronto' }}
                             @if ($generatedAtBr)
                                 <span class="whitespace-nowrap">· {{ $generatedAtBr->format('d/m \à\s H:i') }} (Brasília)</span>
                             @endif
@@ -105,12 +137,12 @@ new #[Layout('layouts::app')] #[Title('Cardápio em PDF')] class extends Compone
                             href="{{ route('menu.download') }}"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-bakery-success px-4 text-base font-semibold text-white"
+                            class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl {{ $isOutdated ? 'bg-bakery-ink' : 'bg-bakery-success' }} px-4 text-base font-semibold text-white"
                         >
                             <flux:icon.document-arrow-down variant="solid" class="size-5" />
-                            Abrir e baixar PDF
+                            {{ $isOutdated ? 'Abrir PDF antigo mesmo assim' : 'Abrir e baixar PDF' }}
                         </a>
-                        <p class="text-xs text-bakery-success">
+                        <p class="text-xs {{ $isOutdated ? 'text-bakery-muted' : 'text-bakery-success' }}">
                             No celular, toque em Compartilhar para enviar direto no WhatsApp.
                         </p>
                     </div>
@@ -189,7 +221,7 @@ new #[Layout('layouts::app')] #[Title('Cardápio em PDF')] class extends Compone
                         <p class="mt-0.5 text-xs font-bold text-bakery-accent">WhatsApp: {{ $formattedPhone }}</p>
                     @endif
                     <p class="mt-1 text-[11px] text-bakery-muted">
-                        Atualizado em {{ ($generatedAtBr ?? now('America/Sao_Paulo'))->format('d/m/Y \à\s H:i') }} (Brasília)
+                        {{ $previewTimestamp }}
                     </p>
                 </div>
             </div>

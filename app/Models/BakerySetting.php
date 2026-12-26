@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Phone;
 use App\Support\PixKeyValidator;
 use Database\Factories\BakerySettingFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -145,5 +146,38 @@ class BakerySetting extends Model
         }
 
         return $issues;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function menuIssues(): array
+    {
+        $issues = [];
+
+        if (! PixKeyValidator::isRealName($this->bakery_name) || ($this->pix_key !== '' && trim($this->bakery_name) === trim($this->pix_key))) {
+            $issues[] = 'Informe um nome real para a confeitaria (não pode ser número ou chave Pix).';
+        }
+
+        $phoneDigits = Phone::digits($this->whatsapp);
+        if (strlen($phoneDigits) < 10) {
+            $issues[] = 'Informe um WhatsApp válido com DDD (pelo menos 10 dígitos).';
+        }
+
+        return $issues;
+    }
+
+    public function isMenuPdfOutdated(): bool
+    {
+        if ($this->menu_pdf_generated_at === null) {
+            return false;
+        }
+
+        $lastProductUpdate = Product::query()->max('updated_at');
+        if ($lastProductUpdate !== null && Carbon::parse($lastProductUpdate)->gt($this->menu_pdf_generated_at)) {
+            return true;
+        }
+
+        return false;
     }
 }

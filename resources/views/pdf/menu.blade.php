@@ -32,15 +32,14 @@
         }
         .brand-mark {
             display: inline-block;
-            width: 44px;
-            height: 44px;
-            line-height: 44px;
+            padding: 8px 14px;
             border-radius: 12px;
-            background: rgba(255, 255, 255, 0.18);
+            background: rgba(255, 255, 255, 0.22);
             color: #FFFFFF;
             font-size: 20px;
             font-weight: bold;
-            margin-bottom: 8px;
+            line-height: 1;
+            margin-bottom: 10px;
         }
         .header h1 {
             margin: 0;

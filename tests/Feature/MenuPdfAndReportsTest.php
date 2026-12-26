@@ -84,6 +84,62 @@ test('generate menu pdf job creates a valid pdf file without raw pix key and men
         ->assertOk();
 });
 
+test('menu blocks invalid settings, flags outdated pdf after product edit, and embeds product photo', function () {
+    Storage::fake('public');
+
+    // 1. Nome e WhatsApp inválidos bloqueiam geração
+    BakerySetting::current()->update([
+        'bakery_name' => '11999998888',
+        'whatsapp' => '123',
+    ]);
+
+    Livewire::test('pages::menu.index')
+        ->assertSeeText('Corrija antes de gerar o cardápio:')
+        ->call('generate')
+        ->assertHasErrors(['menu']);
+
+    // 2. Corrigir e gerar com foto real PNG em base64
+    BakerySetting::current()->update([
+        'bakery_name' => 'Doces da Maria',
+        'whatsapp' => '11988887777',
+    ]);
+
+    $tinyPng = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+    Storage::disk('public')->put('products/torta.png', $tinyPng);
+
+    $product = Product::factory()->create([
+        'name' => 'Torta de morango',
+        'category' => 'Tortas',
+        'photo_path' => 'products/torta.png',
+        'availability' => ProductAvailability::Available,
+        'is_active' => true,
+        'price_cents' => 9000,
+    ]);
+
+    (new GenerateMenuPdf)->handle();
+
+    $html = view('pdf.menu', [
+        'setting' => BakerySetting::current(),
+        'products' => collect([[
+            'product' => $product,
+            'category' => 'Tortas',
+            'price' => 'R$ 90,00',
+            'photo_uri' => 'data:image/png;base64,'.base64_encode($tinyPng),
+        ]]),
+        'generatedAt' => '26/12/2026 às 16:00',
+    ])->render();
+
+    expect($html)->toContain('data:image/png;base64,');
+
+    // 3. Alterar produto depois da geração marca o PDF como desatualizado
+    BakerySetting::current()->update(['menu_pdf_generated_at' => now('America/Sao_Paulo')->subMinutes(5)]);
+    $product->touch();
+
+    Livewire::test('pages::menu.index')
+        ->assertSeeText('O PDF salvo está desatualizado')
+        ->assertSee('products/torta.png');
+});
+
 test('reports page ranks customers by value and order count accurately', function () {
     $ana = Customer::factory()->create(['name' => 'Ana Alta']);
     $bia = Customer::factory()->create(['name' => 'Bia Frequente']);

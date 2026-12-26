@@ -53,13 +53,16 @@ class GenerateMenuPdf implements ShouldQueue
 
         $groupedProducts = $products->groupBy('category');
         $generatedNow = now('America/Sao_Paulo');
+        $withPhotoCount = $products->filter(fn (array $item): bool => $item['photo_uri'] !== null)->count();
+        $withoutPhotoCount = $products->count() - $withPhotoCount;
+        $dynamicHeight = max(380, min(1400, 220 + ($withPhotoCount * 260) + ($withoutPhotoCount * 110) + ($groupedProducts->count() * 38)));
 
         $pdf = Pdf::loadView('pdf.menu', [
             'setting' => $setting,
             'products' => $products,
             'groupedProducts' => $groupedProducts,
             'generatedAt' => $generatedNow->format('d/m/Y \à\s H:i'),
-        ])->setPaper([0, 0, 390, 780], 'portrait');
+        ])->setPaper([0, 0, 390, $dynamicHeight], 'portrait');
 
         $path = 'cardapio.pdf';
         Storage::disk('public')->put($path, $pdf->output());
