@@ -88,14 +88,14 @@ new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Comp
             <p class="mt-1 text-sm text-bakery-muted">Cadastre seus bolos, doces ou tortas para calcular o custo e montar o cardápio.</p>
         </div>
     @else
-        <div class="flex flex-col gap-3">
+        <div class="flex flex-col gap-3 md:hidden">
             @foreach ($products as $product)
                 @php($cost = $calculator->calculate($product))
                 <a
-                    wire:key="product-{{ $product->id }}"
+                    wire:key="product-m-{{ $product->id }}"
                     href="{{ route('products.edit', $product) }}"
                     wire:navigate
-                    class="flex items-center gap-3.5 rounded-2xl border border-bakery-border bg-bakery-surface p-3.5 transition hover:bg-bakery-surface-muted"
+                    class="flex items-center gap-3.5 rounded-xl border border-bakery-border bg-bakery-surface p-3.5 transition hover:bg-bakery-surface-muted"
                 >
                     @if ($product->photoUrl())
                         <img src="{{ $product->photoUrl() }}" alt="{{ $product->name }}" class="size-16 shrink-0 rounded-xl object-cover" />
@@ -121,11 +121,64 @@ new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Comp
                             @endif
                         </p>
                         <p class="mt-0.5 text-xs text-bakery-muted tabular-nums">
-                            Custa <span class="whitespace-nowrap">{{ $money::format($cost['unit_cost_cents']) }}</span> · Sobra <span class="whitespace-nowrap font-semibold text-bakery-ink">{{ $money::format($cost['profit_cents']) }}</span>
+                            Custa <span class="whitespace-nowrap">{{ $money::format($cost['unit_cost_cents']) }}</span> · Sobra <span class="whitespace-nowrap font-semibold text-bakery-success">{{ $money::format($cost['profit_cents']) }}</span>
                         </p>
                     </div>
                 </a>
             @endforeach
+        </div>
+
+        <div class="hidden overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface md:block">
+            <table class="w-full text-left text-sm">
+                <thead class="border-b border-bakery-border bg-bakery-bg text-xs font-semibold text-bakery-muted">
+                    <tr>
+                        <th class="px-4 py-3">Produto</th>
+                        <th class="px-4 py-3">Venda</th>
+                        <th class="px-4 py-3">Custo</th>
+                        <th class="px-4 py-3">Sobra</th>
+                        <th class="px-4 py-3">Disponibilidade</th>
+                        <th class="px-4 py-3 text-right">Ação</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-bakery-border">
+                    @foreach ($products as $product)
+                        @php($cost = $calculator->calculate($product))
+                        <tr wire:key="product-d-{{ $product->id }}" class="transition hover:bg-bakery-surface-muted/60">
+                            <td class="px-4 py-3">
+                                <a href="{{ route('products.edit', $product) }}" wire:navigate class="flex items-center gap-3 font-semibold text-bakery-ink hover:text-bakery-accent">
+                                    @if ($product->photoUrl())
+                                        <img src="{{ $product->photoUrl() }}" alt="{{ $product->name }}" class="size-10 shrink-0 rounded-lg object-cover" />
+                                    @else
+                                        <div class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-bakery-accent-soft text-bakery-accent">
+                                            <flux:icon.cake variant="solid" class="size-5" />
+                                        </div>
+                                    @endif
+                                    <span class="truncate">{{ $product->name }}</span>
+                                </a>
+                            </td>
+                            <td class="px-4 py-3 font-bold tabular-nums text-bakery-ink whitespace-nowrap">
+                                {{ $money::format($product->price_cents) }} / {{ $product->unit->shortLabel() }}
+                            </td>
+                            <td class="px-4 py-3 tabular-nums text-bakery-muted whitespace-nowrap">
+                                {{ $money::format($cost['unit_cost_cents']) }}
+                            </td>
+                            <td class="px-4 py-3 font-bold tabular-nums whitespace-nowrap {{ $cost['profit_cents'] >= 0 ? 'text-bakery-success' : 'text-bakery-danger' }}">
+                                {{ $money::format($cost['profit_cents']) }}
+                            </td>
+                            <td class="px-4 py-3">
+                                <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $product->availability === $availableEnum ? 'bg-bakery-success-soft text-bakery-success' : 'bg-bakery-warning-soft text-bakery-warning' }}">
+                                    {{ $product->availability->label() }}
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 text-right">
+                                <a href="{{ route('products.edit', $product) }}" wire:navigate class="inline-flex min-h-[36px] items-center font-semibold text-bakery-accent hover:underline">
+                                    Editar
+                                </a>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
         </div>
     @endif
 </div>

@@ -103,10 +103,10 @@ new #[Layout('layouts::app')] #[Title('Clientes')] class extends Component
             </p>
         </div>
     @else
-        <div class="divide-y divide-bakery-border overflow-hidden rounded-2xl border border-bakery-border bg-bakery-surface">
+        <div class="divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface md:hidden">
             @foreach ($customers as $customer)
                 <a
-                    wire:key="customer-{{ $customer->id }}"
+                    wire:key="customer-m-{{ $customer->id }}"
                     href="{{ route('customers.show', $customer) }}"
                     wire:navigate
                     class="flex min-h-[64px] items-center justify-between gap-3 px-4 py-3 transition hover:bg-bakery-surface-muted"
@@ -118,6 +118,39 @@ new #[Layout('layouts::app')] #[Title('Clientes')] class extends Component
                     <flux:icon.chevron-right variant="solid" class="size-5 shrink-0 text-bakery-muted" />
                 </a>
             @endforeach
+        </div>
+
+        <div class="hidden overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface md:block">
+            <table class="w-full text-left text-sm">
+                <thead class="border-b border-bakery-border bg-bakery-bg text-xs font-semibold text-bakery-muted">
+                    <tr>
+                        <th class="px-4 py-3">Cliente</th>
+                        <th class="px-4 py-3">WhatsApp</th>
+                        <th class="px-4 py-3">Aniversário</th>
+                        <th class="px-4 py-3">Observação</th>
+                        <th class="px-4 py-3 text-right">Detalhes</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-bakery-border">
+                    @foreach ($customers as $customer)
+                        <tr wire:key="customer-d-{{ $customer->id }}" class="transition hover:bg-bakery-surface-muted/60">
+                            <td class="px-4 py-3.5 font-semibold text-bakery-ink">
+                                <a href="{{ route('customers.show', $customer) }}" wire:navigate class="hover:text-bakery-accent hover:underline">
+                                    {{ $customer->name }}
+                                </a>
+                            </td>
+                            <td class="px-4 py-3.5 tabular-nums text-bakery-muted">{{ Phone::format($customer->phone) }}</td>
+                            <td class="px-4 py-3.5 tabular-nums text-bakery-muted">{{ $customer->birthday?->format('d/m') ?? '—' }}</td>
+                            <td class="max-w-xs truncate px-4 py-3.5 text-bakery-muted">{{ $customer->notes ?: '—' }}</td>
+                            <td class="px-4 py-3.5 text-right">
+                                <a href="{{ route('customers.show', $customer) }}" wire:navigate class="inline-flex min-h-[36px] items-center font-semibold text-bakery-accent hover:underline">
+                                    Abrir
+                                </a>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
         </div>
     @endif
 

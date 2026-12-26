@@ -122,7 +122,8 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
         </a>
     </div>
 
-    <section class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+    <section class="flex flex-col gap-4 rounded-xl border border-bakery-border bg-bakery-surface p-5 lg:col-span-7">
         <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
                 <a href="{{ route('customers.show', $order->customer) }}" wire:navigate class="text-xl font-bold text-bakery-ink hover:underline">
@@ -217,7 +218,8 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
         @endif
     </section>
 
-    <section class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+    <div class="flex flex-col gap-5 lg:col-span-5">
+    <section class="flex flex-col gap-4 rounded-xl border border-bakery-border bg-bakery-surface p-5">
         <div class="flex items-center justify-between gap-3">
             <h2 class="text-lg font-bold text-bakery-ink">Cobrar no Pix</h2>
             @if ($order->deposit_cents > 0)
@@ -286,4 +288,6 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
             Cancelar encomenda
         </flux:button>
     @endif
+    </div>
+    </div>
 </div>
