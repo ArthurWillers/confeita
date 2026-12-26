@@ -1,7 +1,10 @@
 <?php
 
 use App\Models\BakerySetting;
+use App\Models\Order;
+use App\Models\Raffle;
 use App\Models\User;
+use App\Services\DemoDataManager;
 use Livewire\Livewire;
 
 test('user with pending onboarding is redirected to onboarding', function () {
@@ -139,6 +142,40 @@ test('bakery name set during onboarding persists across dashboard, sidebar, menu
 
     expect($pdfHtml)->toContain('Doces da Clara')
         ->and($pdfHtml)->not->toContain('Minha Confeitaria');
+});
+
+test('starting onboarding empty clears any previous demo data and shows zero sales', function () {
+    app(DemoDataManager::class)->seed();
+
+    expect(Order::query()->count())->toBeGreaterThan(0)
+        ->and(Raffle::query()->count())->toBeGreaterThan(0);
+
+    Livewire::test('pages::onboarding')
+        ->assertSet('needsAccount', true)
+        ->set('owner_name', 'Lucas')
+        ->set('email', 'lucas@confeita.local')
+        ->set('password', 'senha12345')
+        ->set('password_confirmation', 'senha12345')
+        ->call('nextStep')
+        ->set('bakery_name', 'Bolos do Lucas')
+        ->call('nextStep')
+        ->call('nextStep')
+        ->call('nextStep')
+        ->call('nextStep')
+        ->call('nextStep')
+        ->call('finish', false)
+        ->assertRedirect(route('dashboard'));
+
+    expect(Order::query()->count())->toBe(0)
+        ->and(Raffle::query()->count())->toBe(0);
+
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('R$ 0,00');
+
+    $this->get(route('reports.index'))
+        ->assertOk()
+        ->assertSee('R$ 0,00');
 });
 
 test('guest cannot access onboarding once an account already exists', function () {

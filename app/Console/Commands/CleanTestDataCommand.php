@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Enums\RaffleTicketStatus;
 use App\Models\Customer;
 use App\Models\Ingredient;
 use App\Models\IngredientPurchase;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Raffle;
+use App\Models\RaffleTicket;
 use App\Models\Supplier;
 use Illuminate\Console\Command;
 
@@ -29,6 +31,7 @@ class CleanTestDataCommand extends Command
             'suppliers' => 0,
             'ingredients' => 0,
             'raffles' => 0,
+            'raffle_tickets_reset' => 0,
         ];
 
         $isMarked = static function (?string $value): bool {
@@ -111,6 +114,26 @@ class CleanTestDataCommand extends Command
             ->all();
 
         $removed['raffles'] += Raffle::query()->whereIn('id', $testRaffleIds)->delete();
+
+        $testTicketIds = RaffleTicket::query()
+            ->where('status', '!=', RaffleTicketStatus::Available->value)
+            ->get(['id', 'buyer_name'])
+            ->filter(fn (RaffleTicket $ticket): bool => $isMarked($ticket->buyer_name))
+            ->pluck('id')
+            ->all();
+
+        if ($testTicketIds !== []) {
+            $removed['raffle_tickets_reset'] = RaffleTicket::query()
+                ->whereIn('id', $testTicketIds)
+                ->update([
+                    'status' => RaffleTicketStatus::Available->value,
+                    'customer_id' => null,
+                    'buyer_name' => null,
+                    'buyer_phone' => null,
+                    'reserved_at' => null,
+                    'paid_at' => null,
+                ]);
+        }
 
         $this->info('Limpeza concluída:');
         foreach ($removed as $label => $count) {

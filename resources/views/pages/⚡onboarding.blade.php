@@ -244,6 +244,8 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
 
         if ($withDemoData) {
             app(DemoDataManager::class)->seed();
+        } else {
+            app(DemoDataManager::class)->clear();
         }
 
         session()->flash('status', 'Tudo pronto! Sua confeitaria já está configurada.');

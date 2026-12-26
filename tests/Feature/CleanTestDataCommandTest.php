@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RaffleTicketStatus;
 use App\Models\Customer;
 use App\Models\Ingredient;
 use App\Models\IngredientPurchase;
@@ -31,10 +32,19 @@ test('clean-test-data command removes TESTE/QA/demo records and duplicates while
     ]);
 
     Raffle::factory()->create(['title' => 'Rifa TESTE Páscoa']);
-    Raffle::factory()->create(['title' => 'sim']);
+    $keptRaffle = Raffle::factory()->create(['title' => 'sim']);
+    $testTicket = $keptRaffle->tickets()->create([
+        'number' => 4,
+        'status' => RaffleTicketStatus::Paid,
+        'buyer_name' => 'Cliente TESTE reteste 26/12',
+        'buyer_phone' => '11999990002',
+        'paid_at' => now(),
+    ]);
 
     $this->artisan('confeita:clean-test-data')
         ->assertSuccessful();
+
+    $testTicket->refresh();
 
     expect(Customer::query()->pluck('name')->all())->toBe(['Ana Real'])
         ->and(Order::query()->count())->toBe(1)
@@ -42,5 +52,8 @@ test('clean-test-data command removes TESTE/QA/demo records and duplicates while
         ->and(Ingredient::query()->pluck('name')->all())->toBe(['Chocolate 50%'])
         ->and(Supplier::query()->count())->toBe(0)
         ->and(IngredientPurchase::query()->count())->toBe(0)
-        ->and(Raffle::query()->pluck('title')->all())->toBe(['sim']);
+        ->and(Raffle::query()->pluck('title')->all())->toBe(['sim'])
+        ->and($testTicket->status)->toBe(RaffleTicketStatus::Available)
+        ->and($testTicket->buyer_name)->toBeNull()
+        ->and($testTicket->paid_at)->toBeNull();
 });
