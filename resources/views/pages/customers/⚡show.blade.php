@@ -133,9 +133,41 @@ new #[Layout('layouts::app')] #[Title('Cliente')] class extends Component
     </section>
 
     <section class="flex flex-col gap-3">
-        <h2 class="text-base font-bold text-bakery-ink">Histórico de compras</h2>
-        <div class="rounded-2xl border border-bakery-border bg-bakery-surface p-5 text-sm text-bakery-muted">
-            As encomendas deste cliente aparecem aqui assim que forem registradas.
+        <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold text-bakery-ink">Histórico de compras</h2>
+            <a href="{{ route('orders.create') }}" wire:navigate class="text-sm font-semibold text-bakery-accent hover:underline">
+                + Nova encomenda
+            </a>
         </div>
+
+        @php($orders = $customer->orders()->with('items')->latest('delivery_at')->get())
+
+        @if ($orders->isEmpty())
+            <div class="rounded-2xl border border-bakery-border bg-bakery-surface p-5 text-sm text-bakery-muted">
+                Nenhuma encomenda registrada para este cliente ainda.
+            </div>
+        @else
+            <div class="divide-y divide-bakery-border overflow-hidden rounded-2xl border border-bakery-border bg-bakery-surface">
+                @foreach ($orders as $order)
+                    <a
+                        wire:key="cust-order-{{ $order->id }}"
+                        href="{{ route('orders.show', $order) }}"
+                        wire:navigate
+                        class="flex min-h-[60px] items-center justify-between gap-3 px-4 py-3 hover:bg-bakery-surface-muted"
+                    >
+                        <div class="min-w-0">
+                            <p class="text-sm font-bold text-bakery-ink tabular-nums">{{ $order->delivery_at->format('d/m/Y H:i') }}</p>
+                            <p class="truncate text-xs text-bakery-muted">
+                                {{ $order->items->pluck('product_name')->implode(', ') }}
+                            </p>
+                        </div>
+                        <div class="shrink-0 text-right">
+                            <p class="text-sm font-bold tabular-nums text-bakery-ink">{{ \App\Support\Money::format($order->total_cents) }}</p>
+                            <p class="text-xs font-semibold text-bakery-muted">{{ $order->status->label() }}</p>
+                        </div>
+                    </a>
+                @endforeach
+            </div>
+        @endif
     </section>
 </div>

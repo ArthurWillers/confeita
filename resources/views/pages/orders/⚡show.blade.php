@@ -1,0 +1,261 @@
+<?php
+
+use App\Enums\OrderStatus;
+use App\Models\BakerySetting;
+use App\Models\Order;
+use App\Services\PixPayload;
+use App\Services\WhatsAppMessageBuilder;
+use App\Support\Money;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+
+new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Component
+{
+    public Order $order;
+
+    public string $pixTarget = 'deposit';
+
+    public function mount(Order $order): void
+    {
+        $this->order = $order->load(['customer', 'items']);
+        if ($order->deposit_cents === 0) {
+            $this->pixTarget = 'total';
+        }
+    }
+
+    public function advanceStatus(): void
+    {
+        $next = $this->order->status->nextStatus();
+        if ($next === null) {
+            return;
+        }
+
+        $this->order->update(['status' => $next]);
+        $this->order->refresh()->load(['customer', 'items']);
+    }
+
+    public function setStatus(string $status): void
+    {
+        $enum = OrderStatus::tryFrom($status);
+        if ($enum === null) {
+            return;
+        }
+
+        $this->order->update(['status' => $enum]);
+        $this->order->refresh()->load(['customer', 'items']);
+    }
+
+    public function toggleDepositPaid(): void
+    {
+        $this->order->update([
+            'deposit_paid_at' => $this->order->isDepositPaid() ? null : now(),
+        ]);
+
+        $this->order->refresh()->load(['customer', 'items']);
+    }
+
+    public function with(PixPayload $pix, WhatsAppMessageBuilder $wa): array
+    {
+        $setting = BakerySetting::current();
+        $pixAmountCents = $this->pixTarget === 'deposit' && $this->order->deposit_cents > 0
+            ? $this->order->deposit_cents
+            : $this->order->remainingCents();
+
+        $pixCode = '';
+        $pixQr = '';
+
+        if (filled($setting->pix_key) && $pixAmountCents > 0) {
+            $pixCode = $pix->generate(
+                pixKey: $setting->pix_key,
+                merchantName: $setting->bakery_name,
+                merchantCity: $setting->pix_city,
+                amountCents: $pixAmountCents,
+                txid: 'ENC'.$this->order->id,
+            );
+            $pixQr = $pix->qrSvgDataUri($pixCode);
+        }
+
+        $depositPixCode = filled($setting->pix_key)
+            ? $pix->generate(
+                pixKey: $setting->pix_key,
+                merchantName: $setting->bakery_name,
+                merchantCity: $setting->pix_city,
+                amountCents: $this->order->deposit_cents > 0 ? $this->order->deposit_cents : $this->order->total_cents,
+                txid: 'ENC'.$this->order->id,
+            )
+            : null;
+
+        return [
+            'money' => Money::class,
+            'nextStatus' => $this->order->status->nextStatus(),
+            'pixAmountCents' => $pixAmountCents,
+            'pixCode' => $pixCode,
+            'pixQr' => $pixQr,
+            'hasPixKey' => filled($setting->pix_key),
+            'waConfirm' => $wa->url($this->order->customer->phone, $wa->orderConfirmation($this->order)),
+            'waDeposit' => $wa->url($this->order->customer->phone, $wa->orderDepositRequest($this->order, $depositPixCode)),
+            'waReminder' => $wa->url($this->order->customer->phone, $wa->orderPickupReminder($this->order)),
+            'waThanks' => $wa->url($this->order->customer->phone, $wa->orderThankYou($this->order)),
+        ];
+    }
+};
+?>
+
+<div class="flex flex-col gap-5">
+    <div class="flex items-center justify-between">
+        <a href="{{ route('orders.index') }}" wire:navigate class="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-bakery-muted hover:text-bakery-ink">
+            <flux:icon.chevron-left variant="solid" class="size-4" />
+            Agenda
+        </a>
+
+        <a href="{{ route('orders.edit', $order) }}" wire:navigate class="inline-flex min-h-[44px] items-center px-3 text-sm font-semibold text-bakery-accent hover:underline">
+            Editar
+        </a>
+    </div>
+
+    <section class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+        <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+                <a href="{{ route('customers.show', $order->customer) }}" wire:navigate class="text-xl font-bold text-bakery-ink hover:underline">
+                    {{ $order->customer->name }}
+                </a>
+                <p class="mt-0.5 text-base font-semibold text-bakery-accent tabular-nums">
+                    {{ $order->delivery_at->format('d/m/Y \à\s H:i') }} · {{ $order->delivery_type->label() }}
+                </p>
+                @if ($order->delivery_address)
+                    <p class="mt-1 text-sm text-bakery-muted">{{ $order->delivery_address }}</p>
+                @endif
+            </div>
+            <span class="shrink-0 rounded-full px-3 py-1 text-xs font-bold {{ $order->status->badgeClasses() }}">
+                {{ $order->status->label() }}
+            </span>
+        </div>
+
+        <div class="divide-y divide-bakery-border rounded-xl border border-bakery-border bg-bakery-bg">
+            @foreach ($order->items as $item)
+                <div wire:key="detail-item-{{ $item->id }}" class="flex items-start justify-between gap-3 px-3.5 py-3">
+                    <div class="min-w-0">
+                        <p class="text-base font-semibold text-bakery-ink">
+                            {{ $item->formattedQuantity() }} {{ $item->unit }} — {{ $item->product_name }}
+                        </p>
+                        @if (filled($item->notes))
+                            <p class="mt-0.5 text-sm text-bakery-warning font-medium">{{ $item->notes }}</p>
+                        @endif
+                    </div>
+                    <span class="shrink-0 text-base font-semibold tabular-nums text-bakery-ink">
+                        {{ $money::format($item->subtotal_cents) }}
+                    </span>
+                </div>
+            @endforeach
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 text-sm">
+            <div class="rounded-xl bg-bakery-bg p-3">
+                <p class="text-bakery-muted">Total</p>
+                <p class="mt-0.5 text-lg font-bold tabular-nums text-bakery-ink">{{ $money::format($order->total_cents) }}</p>
+            </div>
+            <div class="rounded-xl bg-bakery-bg p-3">
+                <p class="text-bakery-muted">Falta receber</p>
+                <p class="mt-0.5 text-lg font-bold tabular-nums {{ $order->remainingCents() > 0 ? 'text-bakery-accent' : 'text-bakery-success' }}">
+                    {{ $money::format($order->remainingCents()) }}
+                </p>
+            </div>
+        </div>
+
+        @if ($order->deposit_cents > 0)
+            <button
+                type="button"
+                wire:click="toggleDepositPaid"
+                class="flex min-h-[52px] w-full items-center justify-between rounded-xl border px-4 text-base font-semibold transition {{ $order->isDepositPaid() ? 'border-bakery-success/40 bg-bakery-success-soft text-bakery-success' : 'border-bakery-warning/40 bg-bakery-warning-soft text-bakery-warning' }}"
+            >
+                <span>Sinal de {{ $money::format($order->deposit_cents) }}</span>
+                <span class="inline-flex items-center gap-1.5">
+                    <flux:icon.check-circle variant="solid" class="size-5" />
+                    {{ $order->isDepositPaid() ? 'Pago' : 'Marcar pago' }}
+                </span>
+            </button>
+        @endif
+
+        @if ($nextStatus)
+            <flux:button
+                type="button"
+                wire:click="advanceStatus"
+                variant="primary"
+                class="w-full !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark text-base font-semibold"
+            >
+                Avançar para: {{ $nextStatus->label() }}
+            </flux:button>
+        @endif
+    </section>
+
+    <section class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+        <div class="flex items-center justify-between gap-3">
+            <h2 class="text-lg font-bold text-bakery-ink">Cobrar no Pix</h2>
+            @if ($order->deposit_cents > 0)
+                <div class="flex gap-1 rounded-lg bg-bakery-surface-muted p-1">
+                    <button type="button" wire:click="$set('pixTarget', 'deposit')" class="rounded-md px-3 py-1.5 text-xs font-bold {{ $pixTarget === 'deposit' ? 'bg-bakery-surface text-bakery-ink shadow-xs' : 'text-bakery-muted' }}">
+                        Sinal
+                    </button>
+                    <button type="button" wire:click="$set('pixTarget', 'total')" class="rounded-md px-3 py-1.5 text-xs font-bold {{ $pixTarget === 'total' ? 'bg-bakery-surface text-bakery-ink shadow-xs' : 'text-bakery-muted' }}">
+                        Restante
+                    </button>
+                </div>
+            @endif
+        </div>
+
+        @if (! $hasPixKey)
+            <p class="text-sm text-bakery-muted">
+                Cadastre sua chave Pix nas configurações da confeitaria para gerar o QR Code.
+            </p>
+        @elseif ($pixCode !== '')
+            <div class="flex flex-col items-center gap-3 rounded-xl bg-bakery-bg p-4" x-data="{ copied: false }">
+                <p class="text-lg font-bold tabular-nums text-bakery-ink">{{ $money::format($pixAmountCents) }}</p>
+                <img src="{{ $pixQr }}" alt="QR Code Pix" class="size-48 rounded-xl bg-white p-2" />
+                <button
+                    type="button"
+                    x-on:click="navigator.clipboard?.writeText(@js($pixCode)); copied = true; setTimeout(() => copied = false, 2000)"
+                    class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-bakery-ink px-4 text-base font-semibold text-white"
+                >
+                    <flux:icon.clipboard-document variant="solid" class="size-5" />
+                    <span x-text="copied ? 'Código copiado!' : 'Copiar Pix copia e cola'">Copiar Pix copia e cola</span>
+                </button>
+            </div>
+        @else
+            <p class="text-sm text-bakery-success font-semibold">Nada pendente para cobrar nesta encomenda.</p>
+        @endif
+    </section>
+
+    <section class="flex flex-col gap-3 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+        <h2 class="text-lg font-bold text-bakery-ink">Mensagens prontas (WhatsApp)</h2>
+        <div class="grid grid-cols-1 gap-2.5">
+            <a href="{{ $waConfirm }}" target="_blank" rel="noopener noreferrer" class="flex min-h-[50px] items-center justify-between rounded-xl border border-bakery-border bg-bakery-bg px-4 text-base font-semibold text-bakery-ink hover:bg-bakery-surface-muted">
+                <span>Confirmar pedido</span>
+                <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-5 text-bakery-success" />
+            </a>
+            <a href="{{ $waDeposit }}" target="_blank" rel="noopener noreferrer" class="flex min-h-[50px] items-center justify-between rounded-xl border border-bakery-border bg-bakery-bg px-4 text-base font-semibold text-bakery-ink hover:bg-bakery-surface-muted">
+                <span>Cobrar sinal com Pix</span>
+                <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-5 text-bakery-success" />
+            </a>
+            <a href="{{ $waReminder }}" target="_blank" rel="noopener noreferrer" class="flex min-h-[50px] items-center justify-between rounded-xl border border-bakery-border bg-bakery-bg px-4 text-base font-semibold text-bakery-ink hover:bg-bakery-surface-muted">
+                <span>Lembrar {{ $order->delivery_type === \App\Enums\DeliveryType::Delivery ? 'entrega' : 'retirada' }}</span>
+                <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-5 text-bakery-success" />
+            </a>
+            <a href="{{ $waThanks }}" target="_blank" rel="noopener noreferrer" class="flex min-h-[50px] items-center justify-between rounded-xl border border-bakery-border bg-bakery-bg px-4 text-base font-semibold text-bakery-ink hover:bg-bakery-surface-muted">
+                <span>Agradecer cliente</span>
+                <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-5 text-bakery-success" />
+            </a>
+        </div>
+    </section>
+
+    @if ($order->status !== OrderStatus::Cancelled)
+        <flux:button
+            type="button"
+            wire:click="setStatus('cancelled')"
+            wire:confirm="Marcar esta encomenda como cancelada?"
+            class="w-full !text-bakery-danger font-semibold"
+        >
+            Cancelar encomenda
+        </flux:button>
+    @endif
+</div>

@@ -1,0 +1,84 @@
+<?php
+
+use App\Enums\OrderStatus;
+use App\Models\BakerySetting;
+use App\Models\Customer;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\User;
+use App\Services\OrderCapacityChecker;
+use App\Services\WhatsAppMessageBuilder;
+use Livewire\Livewire;
+
+beforeEach(function () {
+    $this->user = User::factory()->create();
+    BakerySetting::factory()->create(['daily_order_limit' => 2, 'pix_key' => '11999998888']);
+    $this->actingAs($this->user);
+});
+
+test('can create an order with items and toggle deposit and status', function () {
+    $customer = Customer::factory()->create(['name' => 'Ana Silva', 'phone' => '11988887777']);
+    $product = Product::factory()->create(['name' => 'Bolo de chocolate', 'price_cents' => 8000, 'unit' => 'kg']);
+
+    Livewire::test('pages::orders.form')
+        ->set('customer_id', (string) $customer->id)
+        ->set('delivery_date', today()->addDay()->format('Y-m-d'))
+        ->set('delivery_time', '15:30')
+        ->set('items', [
+            [
+                'product_id' => (string) $product->id,
+                'product_name' => $product->name,
+                'unit' => 'kg',
+                'quantity' => '1,5',
+                'unit_price' => '80,00',
+                'notes' => 'Escrever Parabéns',
+            ],
+        ])
+        ->set('deposit', '60,00')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $order = Order::query()->with('items')->firstOrFail();
+
+    expect($order->total_cents)->toBe(12000)
+        ->and($order->deposit_cents)->toBe(6000)
+        ->and($order->items->first()->notes)->toBe('Escrever Parabéns');
+
+    Livewire::test('pages::orders.show', ['order' => $order])
+        ->assertSee('Cobrar no Pix')
+        ->assertSee('Confirmar pedido')
+        ->call('toggleDepositPaid')
+        ->call('advanceStatus');
+
+    $order->refresh();
+
+    expect($order->isDepositPaid())->toBeTrue()
+        ->and($order->status)->toBe(OrderStatus::Ready);
+});
+
+test('daily capacity checker ignores cancelled orders and flags full day', function () {
+    $date = today()->addDays(2);
+    $checker = new OrderCapacityChecker;
+
+    Order::factory()->create(['delivery_at' => $date, 'status' => OrderStatus::Confirmed]);
+    Order::factory()->create(['delivery_at' => $date, 'status' => OrderStatus::Cancelled]);
+
+    expect($checker->check($date)['count'])->toBe(1)
+        ->and($checker->check($date)['is_full'])->toBeFalse();
+
+    Order::factory()->create(['delivery_at' => $date, 'status' => OrderStatus::Pending]);
+
+    expect($checker->check($date)['count'])->toBe(2)
+        ->and($checker->check($date)['is_full'])->toBeTrue();
+});
+
+test('whatsapp builder normalizes brazilian phone and includes pix code', function () {
+    $order = Order::factory()->create(['deposit_cents' => 5000]);
+    $builder = new WhatsAppMessageBuilder;
+    $msg = $builder->orderDepositRequest($order, '000201PIXCODE');
+    $url = $builder->url('11999998888', $msg);
+
+    expect($url)->toStartWith('https://wa.me/5511999998888?text=')
+        ->and(urldecode($url))->toContain('R$ 50,00')
+        ->and(urldecode($url))->toContain('000201PIXCODE');
+});

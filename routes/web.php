@@ -16,6 +16,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 Route::middleware(['auth', 'verified', 'onboarded'])->group(function () {
     Route::livewire('inicio', 'pages::dashboard')->name('dashboard');
     Route::livewire('encomendas', 'pages::orders.index')->name('orders.index');
+    Route::livewire('encomendas/nova', 'pages::orders.form')->name('orders.create');
+    Route::livewire('encomendas/{order}', 'pages::orders.show')->name('orders.show');
+    Route::livewire('encomendas/{order}/editar', 'pages::orders.form')->name('orders.edit');
 
     Route::livewire('clientes', 'pages::customers.index')->name('customers.index');
     Route::livewire('clientes/{customer}', 'pages::customers.show')->name('customers.show');

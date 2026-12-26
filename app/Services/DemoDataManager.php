@@ -2,10 +2,13 @@
 
 namespace App\Services;
 
+use App\Enums\DeliveryType;
+use App\Enums\OrderStatus;
 use App\Enums\ProductAvailability;
 use App\Enums\ProductUnit;
 use App\Models\BakerySetting;
 use App\Models\Customer;
+use App\Models\Order;
 use App\Models\Product;
 
 class DemoDataManager
@@ -140,11 +143,56 @@ class DemoDataManager
             }
         }
 
+        if (Order::query()->where('is_demo', true)->doesntExist()) {
+            $customers = Customer::query()->where('is_demo', true)->orderBy('id')->get();
+            $products = Product::query()->where('is_demo', true)->orderBy('id')->get();
+
+            if ($customers->count() >= 4 && $products->count() >= 4) {
+                $sampleOrders = [
+                    ['customer' => 0, 'product' => 0, 'qty' => 2, 'days' => 0, 'time' => '15:00', 'type' => DeliveryType::Pickup, 'status' => OrderStatus::Confirmed, 'paid' => true, 'note' => 'Escrever Parabéns Ana'],
+                    ['customer' => 1, 'product' => 2, 'qty' => 1, 'days' => 0, 'time' => '17:30', 'type' => DeliveryType::Delivery, 'status' => OrderStatus::Ready, 'paid' => false, 'note' => 'Metade beijinho'],
+                    ['customer' => 2, 'product' => 3, 'qty' => 1, 'days' => 1, 'time' => '14:00', 'type' => DeliveryType::Pickup, 'status' => OrderStatus::Pending, 'paid' => false, 'note' => null],
+                    ['customer' => 3, 'product' => 1, 'qty' => 2, 'days' => -2, 'time' => '16:00', 'type' => DeliveryType::Pickup, 'status' => OrderStatus::Delivered, 'paid' => true, 'note' => null],
+                    ['customer' => 0, 'product' => 5, 'qty' => 3, 'days' => -5, 'time' => '11:00', 'type' => DeliveryType::Delivery, 'status' => OrderStatus::Delivered, 'paid' => true, 'note' => null],
+                ];
+
+                foreach ($sampleOrders as $row) {
+                    $customer = $customers[$row['customer']];
+                    $product = $products[$row['product']];
+                    $subtotal = $product->price_cents * $row['qty'];
+                    $deposit = (int) round($subtotal / 2);
+
+                    $order = Order::query()->create([
+                        'customer_id' => $customer->id,
+                        'delivery_at' => today()->addDays($row['days'])->setTimeFromTimeString($row['time']),
+                        'delivery_type' => $row['type'],
+                        'delivery_address' => $row['type'] === DeliveryType::Delivery ? 'Rua das Flores, 120 — Centro' : null,
+                        'status' => $row['status'],
+                        'total_cents' => $subtotal,
+                        'deposit_cents' => $deposit,
+                        'deposit_paid_at' => $row['paid'] ? now()->subDay() : null,
+                        'is_demo' => true,
+                    ]);
+
+                    $order->items()->create([
+                        'product_id' => $product->id,
+                        'product_name' => $product->name,
+                        'unit' => $product->unit->value,
+                        'quantity' => $row['qty'],
+                        'unit_price_cents' => $product->price_cents,
+                        'subtotal_cents' => $subtotal,
+                        'notes' => $row['note'],
+                    ]);
+                }
+            }
+        }
+
         $setting->update(['is_demo_seeded' => true]);
     }
 
     public function clear(): void
     {
+        Order::query()->where('is_demo', true)->delete();
         Product::query()->where('is_demo', true)->delete();
         Customer::query()->where('is_demo', true)->delete();
 
