@@ -16,7 +16,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
 Route::middleware(['auth', 'verified', 'onboarded'])->group(function () {
     Route::livewire('inicio', 'pages::dashboard')->name('dashboard');
     Route::livewire('encomendas', 'pages::orders.index')->name('orders.index');
+
     Route::livewire('clientes', 'pages::customers.index')->name('customers.index');
+    Route::livewire('clientes/{customer}', 'pages::customers.show')->name('customers.show');
+
+    Route::livewire('produtos', 'pages::products.index')->name('products.index');
+    Route::livewire('produtos/novo', 'pages::products.form')->name('products.create');
+    Route::livewire('produtos/{product}/editar', 'pages::products.form')->name('products.edit');
+
     Route::livewire('rifas', 'pages::raffles.index')->name('raffles.index');
     Route::livewire('mais', 'pages::more')->name('more');
 });

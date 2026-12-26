@@ -1,0 +1,126 @@
+<?php
+
+use App\Enums\ProductAvailability;
+use App\Models\Product;
+use App\Services\RecipeCostCalculator;
+use App\Support\Money;
+use Illuminate\Database\Eloquent\Collection;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+
+new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Component
+{
+    public string $search = '';
+
+    public string $availability = 'all';
+
+    /**
+     * @return Collection<int, Product>
+     */
+    public function products(): Collection
+    {
+        $term = trim($this->search);
+
+        return Product::query()
+            ->with('ingredients')
+            ->when($term !== '', fn ($q) => $q->where('name', 'like', "%{$term}%"))
+            ->when(
+                in_array($this->availability, ['available', 'order_only'], true),
+                fn ($q) => $q->where('availability', $this->availability),
+            )
+            ->orderBy('name')
+            ->get();
+    }
+
+    public function with(RecipeCostCalculator $calculator): array
+    {
+        return [
+            'products' => $this->products(),
+            'calculator' => $calculator,
+            'money' => Money::class,
+            'availableEnum' => ProductAvailability::Available,
+        ];
+    }
+};
+?>
+
+<div class="flex flex-col gap-4">
+    <div class="flex items-center gap-3">
+        <div class="flex-1">
+            <flux:input
+                wire:model.live.debounce.250ms="search"
+                type="search"
+                icon="magnifying-glass"
+                placeholder="Buscar produto"
+                aria-label="Buscar produto"
+            />
+        </div>
+        <a
+            href="{{ route('products.create') }}"
+            wire:navigate
+            class="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-bakery-accent px-4 text-base font-semibold text-white transition hover:bg-bakery-accent-dark"
+        >
+            <flux:icon.plus variant="solid" class="size-5" />
+            Novo
+        </a>
+    </div>
+
+    <div class="flex gap-2 overflow-x-auto pb-1">
+        @foreach (['all' => 'Todos', 'available' => 'Disponíveis', 'order_only' => 'Só encomenda'] as $key => $label)
+            <button
+                type="button"
+                wire:click="$set('availability', '{{ $key }}')"
+                class="min-h-[44px] shrink-0 rounded-full border px-4 text-sm font-semibold transition {{ $availability === $key ? 'border-bakery-accent bg-bakery-accent text-white' : 'border-bakery-border bg-bakery-surface text-bakery-ink' }}"
+            >
+                {{ $label }}
+            </button>
+        @endforeach
+    </div>
+
+    @if ($products->isEmpty())
+        <div class="rounded-2xl border border-bakery-border bg-bakery-surface p-8 text-center">
+            <div class="mx-auto mb-3 flex size-12 items-center justify-center rounded-xl bg-bakery-surface-muted text-bakery-muted">
+                <flux:icon.cake variant="solid" class="size-6" />
+            </div>
+            <p class="text-base font-bold text-bakery-ink">Nenhum produto encontrado</p>
+            <p class="mt-1 text-sm text-bakery-muted">Cadastre seus bolos, doces ou tortas para calcular o custo e montar o cardápio.</p>
+        </div>
+    @else
+        <div class="flex flex-col gap-3">
+            @foreach ($products as $product)
+                @php($cost = $calculator->calculate($product))
+                <a
+                    wire:key="product-{{ $product->id }}"
+                    href="{{ route('products.edit', $product) }}"
+                    wire:navigate
+                    class="flex items-center gap-3.5 rounded-2xl border border-bakery-border bg-bakery-surface p-3.5 transition hover:bg-bakery-surface-muted"
+                >
+                    @if ($product->photoUrl())
+                        <img src="{{ $product->photoUrl() }}" alt="{{ $product->name }}" class="size-16 shrink-0 rounded-xl object-cover" />
+                    @else
+                        <div class="flex size-16 shrink-0 items-center justify-center rounded-xl bg-bakery-accent-soft text-bakery-accent">
+                            <flux:icon.cake variant="solid" class="size-7" />
+                        </div>
+                    @endif
+
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2">
+                            <p class="truncate text-base font-bold text-bakery-ink">{{ $product->name }}</p>
+                        </div>
+                        <p class="mt-0.5 text-sm font-semibold text-bakery-accent tabular-nums">
+                            {{ $money::format($product->price_cents) }} / {{ $product->unit->shortLabel() }}
+                        </p>
+                        <p class="mt-0.5 text-xs text-bakery-muted tabular-nums">
+                            Custa {{ $money::format($cost['unit_cost_cents']) }} · Sobra {{ $money::format($cost['profit_cents']) }}
+                        </p>
+                    </div>
+
+                    <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold {{ $product->availability === $availableEnum ? 'bg-bakery-success-soft text-bakery-success' : 'bg-bakery-warning-soft text-bakery-warning' }}">
+                        {{ $product->availability->label() }}
+                    </span>
+                </a>
+            @endforeach
+        </div>
+    @endif
+</div>

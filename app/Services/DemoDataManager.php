@@ -2,25 +2,152 @@
 
 namespace App\Services;
 
+use App\Enums\ProductAvailability;
+use App\Enums\ProductUnit;
 use App\Models\BakerySetting;
+use App\Models\Customer;
+use App\Models\Product;
 
 class DemoDataManager
 {
-    /**
-     * Populate realistic sample data for testing the bakery workflow.
-     */
     public function seed(): void
     {
         $setting = BakerySetting::current();
+
+        if (Customer::query()->where('is_demo', true)->doesntExist()) {
+            $customers = [
+                ['name' => 'Ana Paula Souza', 'phone' => '11991234567', 'notes' => 'Prefere bolo pouco doce', 'birthday' => '1988-05-14'],
+                ['name' => 'Carla Mendes', 'phone' => '11992345678', 'notes' => 'Sempre pede brigadeiro tradicional', 'birthday' => '1992-09-02'],
+                ['name' => 'Juliana Costa', 'phone' => '11993456789', 'notes' => 'Sem lactose', 'birthday' => null],
+                ['name' => 'Fernanda Lima', 'phone' => '11994567890', 'notes' => 'Retira sempre às 16h', 'birthday' => '1985-11-23'],
+                ['name' => 'Beatriz Rocha', 'phone' => '11995678901', 'notes' => 'Cliente de aniversário todo mês', 'birthday' => null],
+                ['name' => 'Roberto Alves', 'phone' => '11996789012', 'notes' => 'Encomenda para escritório', 'birthday' => '1980-03-10'],
+            ];
+
+            foreach ($customers as $data) {
+                Customer::query()->create([...$data, 'is_demo' => true]);
+            }
+        }
+
+        if (Product::query()->where('is_demo', true)->doesntExist()) {
+            $products = [
+                [
+                    'name' => 'Bolo de chocolate com brigadeiro',
+                    'description' => 'Massa úmida de chocolate 50% com recheio e cobertura de brigadeiro cremoso.',
+                    'price_cents' => 8500,
+                    'unit' => ProductUnit::Quilo,
+                    'availability' => ProductAvailability::Available,
+                    'min_lead_days' => 2,
+                    'packaging_cost_cents' => 600,
+                    'energy_cost_cents' => 450,
+                    'yield_quantity' => 1,
+                    'ingredients' => [
+                        ['name' => 'Farinha, açúcar e ovos', 'quantity_label' => '1 massa', 'cost_cents' => 950],
+                        ['name' => 'Cacau em pó 50%', 'quantity_label' => '100 g', 'cost_cents' => 650],
+                        ['name' => 'Leite condensado', 'quantity_label' => '2 latas', 'cost_cents' => 1500],
+                        ['name' => 'Creme de leite e manteiga', 'quantity_label' => '1 un', 'cost_cents' => 600],
+                    ],
+                ],
+                [
+                    'name' => 'Bolo de cenoura com calda',
+                    'description' => 'Receita caseira com cobertura generosa de chocolate.',
+                    'price_cents' => 5500,
+                    'unit' => ProductUnit::Unidade,
+                    'availability' => ProductAvailability::Available,
+                    'min_lead_days' => 1,
+                    'packaging_cost_cents' => 350,
+                    'energy_cost_cents' => 350,
+                    'yield_quantity' => 1,
+                    'ingredients' => [
+                        ['name' => 'Cenoura, ovos e óleo', 'quantity_label' => '1 receita', 'cost_cents' => 700],
+                        ['name' => 'Farinha e açúcar', 'quantity_label' => '1 receita', 'cost_cents' => 500],
+                        ['name' => 'Cobertura de chocolate', 'quantity_label' => '1 calda', 'cost_cents' => 800],
+                    ],
+                ],
+                [
+                    'name' => 'Brigadeiro gourmet tradicional',
+                    'description' => 'Enrolado à mão com granulado nobre.',
+                    'price_cents' => 14000,
+                    'unit' => ProductUnit::Cento,
+                    'availability' => ProductAvailability::Available,
+                    'min_lead_days' => 2,
+                    'packaging_cost_cents' => 900,
+                    'energy_cost_cents' => 400,
+                    'yield_quantity' => 1,
+                    'ingredients' => [
+                        ['name' => 'Leite condensado', 'quantity_label' => '4 latas', 'cost_cents' => 3000],
+                        ['name' => 'Chocolate em pó 50%', 'quantity_label' => '160 g', 'cost_cents' => 1000],
+                        ['name' => 'Granulado nobre', 'quantity_label' => '350 g', 'cost_cents' => 1400],
+                    ],
+                ],
+                [
+                    'name' => 'Torta de limão siciliano',
+                    'description' => 'Base crocante, creme azedinho e merengue maçaricado.',
+                    'price_cents' => 9500,
+                    'unit' => ProductUnit::Unidade,
+                    'availability' => ProductAvailability::Available,
+                    'min_lead_days' => 2,
+                    'packaging_cost_cents' => 550,
+                    'energy_cost_cents' => 400,
+                    'yield_quantity' => 1,
+                    'ingredients' => [
+                        ['name' => 'Biscoito e manteiga', 'quantity_label' => '1 base', 'cost_cents' => 900],
+                        ['name' => 'Leite condensado e creme', 'quantity_label' => '2 latas', 'cost_cents' => 1900],
+                        ['name' => 'Limões sicilianos', 'quantity_label' => '4 un', 'cost_cents' => 800],
+                    ],
+                ],
+                [
+                    'name' => 'Bolo decorado pasta americana',
+                    'description' => 'Personalizado sob encomenda com tema e frase.',
+                    'price_cents' => 14500,
+                    'unit' => ProductUnit::Quilo,
+                    'availability' => ProductAvailability::OrderOnly,
+                    'min_lead_days' => 5,
+                    'packaging_cost_cents' => 800,
+                    'energy_cost_cents' => 550,
+                    'yield_quantity' => 1,
+                    'ingredients' => [
+                        ['name' => 'Massa e recheio especial', 'quantity_label' => '1 kg', 'cost_cents' => 3800],
+                        ['name' => 'Pasta americana e corantes', 'quantity_label' => '400 g', 'cost_cents' => 1600],
+                    ],
+                ],
+                [
+                    'name' => 'Caixa com 12 docinhos sortidos',
+                    'description' => 'Brigadeiro, beijinho e ninho com nutella.',
+                    'price_cents' => 3800,
+                    'unit' => ProductUnit::Unidade,
+                    'availability' => ProductAvailability::Available,
+                    'min_lead_days' => 1,
+                    'packaging_cost_cents' => 400,
+                    'energy_cost_cents' => 150,
+                    'yield_quantity' => 1,
+                    'ingredients' => [
+                        ['name' => 'Massa dos docinhos', 'quantity_label' => '12 un', 'cost_cents' => 1100],
+                        ['name' => 'Confeitos e nutella', 'quantity_label' => '1 caixa', 'cost_cents' => 450],
+                    ],
+                ],
+            ];
+
+            foreach ($products as $data) {
+                $ingredients = $data['ingredients'];
+                unset($data['ingredients']);
+
+                $product = Product::query()->create([...$data, 'is_demo' => true]);
+
+                foreach ($ingredients as $ingredient) {
+                    $product->ingredients()->create($ingredient);
+                }
+            }
+        }
+
         $setting->update(['is_demo_seeded' => true]);
     }
 
-    /**
-     * Remove only records flagged as sample data.
-     */
     public function clear(): void
     {
-        $setting = BakerySetting::current();
-        $setting->update(['is_demo_seeded' => false]);
+        Product::query()->where('is_demo', true)->delete();
+        Customer::query()->where('is_demo', true)->delete();
+
+        BakerySetting::current()->update(['is_demo_seeded' => false]);
     }
 }

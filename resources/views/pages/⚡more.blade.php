@@ -9,6 +9,18 @@ new #[Layout('layouts::app')] #[Title('Mais')] class extends Component {};
 
 <div class="flex flex-col gap-3">
     <a
+        href="{{ route('products.index') }}"
+        wire:navigate
+        class="flex min-h-[60px] items-center justify-between rounded-2xl border border-bakery-border bg-bakery-surface px-4 text-base font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
+    >
+        <span class="flex items-center gap-3">
+            <flux:icon.cake variant="solid" class="size-6 text-bakery-accent" />
+            Produtos e receitas
+        </span>
+        <flux:icon.chevron-right variant="solid" class="size-5 text-bakery-muted" />
+    </a>
+
+    <a
         href="{{ route('profile.edit') }}"
         wire:navigate
         class="flex min-h-[60px] items-center justify-between rounded-2xl border border-bakery-border bg-bakery-surface px-4 text-base font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
