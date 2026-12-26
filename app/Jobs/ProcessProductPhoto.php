@@ -52,7 +52,7 @@ class ProcessProductPhoto implements ShouldQueue
         }
 
         $newWidth = $maxWidth;
-        $newHeight = (int) round(($height * $maxWidth) / $width);
+        $newHeight = max(1, (int) round(($height * $maxWidth) / $width));
         $resized = imagecreatetruecolor($newWidth, $newHeight);
 
         if ($type === IMAGETYPE_PNG || $type === IMAGETYPE_WEBP) {
@@ -66,7 +66,6 @@ class ProcessProductPhoto implements ShouldQueue
             IMAGETYPE_JPEG => imagejpeg($resized, $fullPath, 82),
             IMAGETYPE_PNG => imagepng($resized, $fullPath, 6),
             IMAGETYPE_WEBP => imagewebp($resized, $fullPath, 82),
-            default => null,
         };
     }
 }

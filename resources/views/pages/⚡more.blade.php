@@ -21,6 +21,42 @@ new #[Layout('layouts::app')] #[Title('Mais')] class extends Component {};
     </a>
 
     <a
+        href="{{ route('menu.index') }}"
+        wire:navigate
+        class="flex min-h-[60px] items-center justify-between rounded-2xl border border-bakery-border bg-bakery-surface px-4 text-base font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
+    >
+        <span class="flex items-center gap-3">
+            <flux:icon.document-arrow-down variant="solid" class="size-6 text-bakery-accent" />
+            Cardápio em PDF
+        </span>
+        <flux:icon.chevron-right variant="solid" class="size-5 text-bakery-muted" />
+    </a>
+
+    <a
+        href="{{ route('reports.index') }}"
+        wire:navigate
+        class="flex min-h-[60px] items-center justify-between rounded-2xl border border-bakery-border bg-bakery-surface px-4 text-base font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
+    >
+        <span class="flex items-center gap-3">
+            <flux:icon.chart-bar variant="solid" class="size-6 text-bakery-success" />
+            Relatórios
+        </span>
+        <flux:icon.chevron-right variant="solid" class="size-5 text-bakery-muted" />
+    </a>
+
+    <a
+        href="{{ route('bakery.settings') }}"
+        wire:navigate
+        class="flex min-h-[60px] items-center justify-between rounded-2xl border border-bakery-border bg-bakery-surface px-4 text-base font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
+    >
+        <span class="flex items-center gap-3">
+            <flux:icon.cog-6-tooth variant="solid" class="size-6 text-bakery-muted" />
+            Configurações da confeitaria
+        </span>
+        <flux:icon.chevron-right variant="solid" class="size-5 text-bakery-muted" />
+    </a>
+
+    <a
         href="{{ route('profile.edit') }}"
         wire:navigate
         class="flex min-h-[60px] items-center justify-between rounded-2xl border border-bakery-border bg-bakery-surface px-4 text-base font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
@@ -28,18 +64,6 @@ new #[Layout('layouts::app')] #[Title('Mais')] class extends Component {};
         <span class="flex items-center gap-3">
             <flux:icon.user-circle variant="solid" class="size-6 text-bakery-muted" />
             Minha conta
-        </span>
-        <flux:icon.chevron-right variant="solid" class="size-5 text-bakery-muted" />
-    </a>
-
-    <a
-        href="{{ route('onboarding') }}"
-        wire:navigate
-        class="flex min-h-[60px] items-center justify-between rounded-2xl border border-bakery-border bg-bakery-surface px-4 text-base font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
-    >
-        <span class="flex items-center gap-3">
-            <flux:icon.sparkles variant="solid" class="size-6 text-bakery-muted" />
-            Refazer configuração inicial
         </span>
         <flux:icon.chevron-right variant="solid" class="size-5 text-bakery-muted" />
     </a>

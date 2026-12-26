@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 
 Route::get('/', function () {
     return Auth::check()
@@ -15,6 +16,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 Route::middleware(['auth', 'verified', 'onboarded'])->group(function () {
     Route::livewire('inicio', 'pages::dashboard')->name('dashboard');
+
     Route::livewire('encomendas', 'pages::orders.index')->name('orders.index');
     Route::livewire('encomendas/nova', 'pages::orders.form')->name('orders.create');
     Route::livewire('encomendas/{order}', 'pages::orders.show')->name('orders.show');
@@ -29,6 +31,19 @@ Route::middleware(['auth', 'verified', 'onboarded'])->group(function () {
 
     Route::livewire('rifas', 'pages::raffles.index')->name('raffles.index');
     Route::livewire('rifas/{raffle}', 'pages::raffles.show')->name('raffles.show');
+
+    Route::livewire('cardapio', 'pages::menu.index')->name('menu.index');
+    Route::get('cardapio/baixar', function () {
+        abort_unless(Storage::disk('public')->exists('cardapio.pdf'), 404);
+
+        return response()->file(
+            Storage::disk('public')->path('cardapio.pdf'),
+            ['Content-Disposition' => 'inline; filename="cardapio-confeita.pdf"'],
+        );
+    })->name('menu.download');
+
+    Route::livewire('relatorios', 'pages::reports.index')->name('reports.index');
+    Route::livewire('configuracoes/confeitaria', 'pages::settings.bakery')->name('bakery.settings');
     Route::livewire('mais', 'pages::more')->name('more');
 });
 
