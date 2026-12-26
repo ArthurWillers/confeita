@@ -230,7 +230,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
         $cleanBakery = trim($this->bakery_name);
         $cleanOwner = trim($this->owner_name);
         $setting->update([
-            'bakery_name' => ($cleanBakery !== '' && PixKeyValidator::isRealName($cleanBakery)) ? $cleanBakery : 'Minha Confeitaria',
+            'bakery_name' => ($cleanBakery !== '' && PixKeyValidator::isRealName($cleanBakery)) ? $cleanBakery : $setting->bakery_name,
             'owner_name' => ($cleanOwner !== '' && PixKeyValidator::isRealName($cleanOwner)) ? Str::ucfirst($cleanOwner) : $setting->owner_name,
             'whatsapp' => trim($this->whatsapp),
             'pix_recipient' => trim($this->pix_recipient),
@@ -355,13 +355,14 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
 
     <div class="rounded-2xl border border-bakery-border bg-bakery-surface p-6">
         @if ($needsAccount && $step === 1)
-            <div class="flex flex-col gap-4">
+            <div wire:key="onb-step-account" class="flex flex-col gap-4">
                 <div>
                     <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Bem-vindo ao Confeita</h1>
                     <p class="mt-1 text-base text-bakery-muted">Primeiro, crie seu acesso para entrar no sistema.</p>
                 </div>
 
                 <flux:input
+                    wire:key="onb-input-account-owner"
                     wire:model="owner_name"
                     label="Seu nome"
                     placeholder="Ex: João"
@@ -371,6 +372,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                 />
 
                 <flux:input
+                    wire:key="onb-input-account-email"
                     wire:model="email"
                     label="E-mail"
                     type="email"
@@ -380,6 +382,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                 />
 
                 <flux:input
+                    wire:key="onb-input-account-password"
                     wire:model="password"
                     label="Senha"
                     type="password"
@@ -390,6 +393,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                 />
 
                 <flux:input
+                    wire:key="onb-input-account-password-confirm"
                     wire:model="password_confirmation"
                     label="Confirmar senha"
                     type="password"
@@ -400,10 +404,11 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                 />
             </div>
         @elseif ((! $needsAccount && $step === 1) || ($needsAccount && $step === 2))
-            <div class="flex flex-col gap-4">
+            <div wire:key="onb-step-bakery-name" class="flex flex-col gap-4">
                 <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é o nome da sua confeitaria?</h1>
                 <p class="text-base text-bakery-muted">Esse nome aparece no topo do app e no cardápio em PDF.</p>
                 <flux:input
+                    wire:key="onb-input-bakery-name"
                     wire:model="bakery_name"
                     placeholder="Ex: Doces da Casa"
                     autofocus
@@ -412,10 +417,11 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                 <flux:error name="bakery_name" />
             </div>
         @elseif (! $needsAccount && $step === 2)
-            <div class="flex flex-col gap-4">
+            <div wire:key="onb-step-owner-name" class="flex flex-col gap-4">
                 <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Como você quer ser chamado?</h1>
                 <p class="text-base text-bakery-muted">Seu nome entra nas mensagens prontas para os clientes.</p>
                 <flux:input
+                    wire:key="onb-input-owner-name"
                     wire:model="owner_name"
                     placeholder="Ex: João"
                     autofocus
@@ -424,10 +430,11 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                 <flux:error name="owner_name" />
             </div>
         @elseif ($step === 3)
-            <div class="flex flex-col gap-4">
+            <div wire:key="onb-step-whatsapp" class="flex flex-col gap-4">
                 <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é o seu WhatsApp?</h1>
                 <p class="text-base text-bakery-muted">Com DDD. Vai aparecer no cardápio para o cliente pedir.</p>
                 <flux:input
+                    wire:key="onb-input-whatsapp"
                     wire:model="whatsapp"
                     type="tel"
                     inputmode="tel"
@@ -438,21 +445,24 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
             </div>
         @elseif ($step === 4)
             @php($parsedPix = \App\Support\PixKeyValidator::parse($pix_key))
-            <div class="flex flex-col gap-4">
+            <div wire:key="onb-step-pix" class="flex flex-col gap-4">
                 <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é a sua chave Pix?</h1>
                 <p class="text-base text-bakery-muted">CPF, CNPJ, e-mail, telefone com +55 e DDD (ex: +5511999998888) ou chave aleatória. Se não quiser agora, deixe em branco.</p>
                 <flux:input
+                    wire:key="onb-input-pix-recipient"
                     wire:model.live.debounce.250ms="pix_recipient"
                     label="Nome do recebedor no Pix (opcional)"
                     placeholder="Ex: João da Silva (se vazio, usa o nome da confeitaria)"
                 />
                 <flux:input
+                    wire:key="onb-input-pix-key"
                     wire:model.live.debounce.250ms="pix_key"
                     label="Chave Pix"
                     placeholder="Ex: +5511999998888 ou seu@email.com"
                     autofocus
                 />
                 <flux:input
+                    wire:key="onb-input-pix-city"
                     wire:model.live.debounce.250ms="pix_city"
                     label="Sua cidade"
                     placeholder="Ex: São Paulo"

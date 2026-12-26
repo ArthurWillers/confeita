@@ -94,6 +94,53 @@ test('first access without any user redirects directly to onboarding and creates
         ->and(BakerySetting::current()->onboarding_completed_at)->not->toBeNull();
 });
 
+test('bakery name set during onboarding persists across dashboard, sidebar, menu, settings and pdf', function () {
+    Livewire::test('pages::onboarding')
+        ->assertSet('needsAccount', true)
+        ->set('owner_name', 'Clara')
+        ->set('email', 'clara@confeita.local')
+        ->set('password', 'senha12345')
+        ->set('password_confirmation', 'senha12345')
+        ->call('nextStep')
+        ->assertSet('step', 2)
+        ->set('bakery_name', 'Doces da Clara')
+        ->call('nextStep')
+        ->call('nextStep')
+        ->call('nextStep')
+        ->call('nextStep')
+        ->call('nextStep')
+        ->call('finish', false)
+        ->assertRedirect(route('dashboard'));
+
+    $setting = BakerySetting::current();
+    expect($setting->bakery_name)->toBe('Doces da Clara');
+
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Doces da Clara')
+        ->assertDontSee('Minha Confeitaria');
+
+    $this->get(route('menu.index'))
+        ->assertOk()
+        ->assertSee('Doces da Clara')
+        ->assertDontSee('Minha Confeitaria');
+
+    $this->get(route('bakery.settings'))
+        ->assertOk()
+        ->assertSee('Doces da Clara')
+        ->assertDontSee('Minha Confeitaria');
+
+    $pdfHtml = view('pdf.menu', [
+        'setting' => $setting,
+        'products' => collect(),
+        'groupedProducts' => collect(),
+        'generatedAt' => '26/12/2026 às 19:00',
+    ])->render();
+
+    expect($pdfHtml)->toContain('Doces da Clara')
+        ->and($pdfHtml)->not->toContain('Minha Confeitaria');
+});
+
 test('guest cannot access onboarding once an account already exists', function () {
     User::factory()->create();
 
