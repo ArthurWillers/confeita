@@ -201,6 +201,8 @@ test('order form skips non-working day for default delivery date and allows quic
 
     Livewire::test('pages::orders.form')
         ->assertSet('delivery_date', today()->addDays(2)->format('Y-m-d'))
+        ->assertSeeHtml('placeholder="dd/mm/aaaa"')
+        ->assertSeeHtml('placeholder="HH:mm"')
         ->set('new_customer_name', 'Cliente Sem Whats')
         ->set('new_customer_phone', '')
         ->call('createQuickCustomer')

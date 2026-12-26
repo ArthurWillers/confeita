@@ -277,8 +277,8 @@ new #[Layout('layouts::app')] #[Title('Nova encomenda')] class extends Component
         </div>
 
         <div class="grid grid-cols-2 gap-3">
-            <flux:input wire:model.live="delivery_date" label="Data (dd/mm/aaaa)" type="date" lang="pt-BR" required />
-            <flux:input wire:model.live="delivery_time" label="Hora (24h)" type="time" lang="pt-BR" required />
+            <x-date-br wire:model.live="delivery_date" label="Data (dd/mm/aaaa)" :value="$delivery_date" required />
+            <x-time-br wire:model.live="delivery_time" label="Hora (24h)" :value="$delivery_time" required />
         </div>
         @if ($delivery_date !== '')
             <p class="text-xs font-medium text-bakery-muted tabular-nums">

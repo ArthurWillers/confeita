@@ -179,7 +179,7 @@ new #[Layout('layouts::app')] #[Title('Clientes')] class extends Component
 
             <flux:input wire:model="name" label="Nome" placeholder="Ex: Maria Clara" required autofocus />
             <flux:input wire:model="phone" label="WhatsApp / Telefone" type="tel" inputmode="tel" placeholder="(11) 99999-8888" required />
-            <flux:input wire:model="birthday" label="Aniversário (opcional, dd/mm/aaaa)" type="date" lang="pt-BR" />
+            <x-date-br wire:model="birthday" label="Aniversário (opcional)" :value="$birthday" />
             <flux:textarea wire:model="notes" label="Observação (opcional)" rows="2" placeholder="Ex: Prefere bolo menos doce, sem lactose..." />
 
             <div class="flex gap-3 pt-1">

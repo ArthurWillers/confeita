@@ -351,7 +351,10 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
                             </span>
                         </div>
                         <p class="text-xs text-bakery-muted tabular-nums">
-                            {{ $raffle->paid_count }} pagos · {{ $raffle->reserved_count }} reservados · {{ $freeCount }} livres · Sorteio {{ $raffle->draw_date->format('d/m') }}
+                            {{ $raffle->paid_count }} {{ $raffle->paid_count === 1 ? 'pago' : 'pagos' }} ·
+                            {{ $raffle->reserved_count }} {{ $raffle->reserved_count === 1 ? 'reservado' : 'reservados' }} ·
+                            {{ $freeCount }} {{ $freeCount === 1 ? 'livre' : 'livres' }} ·
+                            Sorteio {{ $raffle->draw_date->format('d/m') }}
                         </p>
                     </a>
                 @endforeach

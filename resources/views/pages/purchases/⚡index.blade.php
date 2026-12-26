@@ -216,14 +216,7 @@ new #[Layout('layouts::app')] #[Title('Compras de insumos')] class extends Compo
                     <x-money-input wire:model="total_paid" label="Valor pago" required />
                 </div>
 
-                <div class="flex flex-col gap-1">
-                    <flux:input wire:model.live="purchased_at" label="Data da compra (dd/mm/aaaa)" type="date" lang="pt-BR" required />
-                    @if ($purchased_at !== '')
-                        <p class="text-xs text-bakery-muted tabular-nums">
-                            Selecionada: <strong class="text-bakery-ink">{{ \Carbon\Carbon::parse($purchased_at)->format('d/m/Y') }}</strong>
-                        </p>
-                    @endif
-                </div>
+                <x-date-br wire:model.live="purchased_at" label="Data da compra" :value="$purchased_at" required />
 
                 <x-select
                     wire:model="supplier_id"

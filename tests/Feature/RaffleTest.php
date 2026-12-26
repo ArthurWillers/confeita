@@ -280,3 +280,15 @@ test('raffle separates paid, reserved and free counts and gives winner distinct 
         ->assertSeeText('Ganhador')
         ->assertSeeHtml('bg-amber-500');
 });
+
+test('raffle index uses proper singular agreement for 1 pago, 1 reservado, 1 livre', function () {
+    $service = new RaffleService;
+    $raffle = $service->createRaffle('Rifa Singular', 1000, 3, today()->addDays(2)->toDateString());
+    $service->reserveTickets($raffle, [1], 'Ana', '11999990001', markPaid: true);
+    $service->reserveTickets($raffle, [2], 'Bruno', '11999990002', markPaid: false);
+
+    Livewire::test('pages::raffles.index')
+        ->assertSeeText('1 pago')
+        ->assertSeeText('1 reservado')
+        ->assertSeeText('1 livre');
+});

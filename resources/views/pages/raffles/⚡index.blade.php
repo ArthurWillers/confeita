@@ -224,7 +224,9 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
                                 <div class="h-full rounded-full bg-bakery-success" style="width: {{ min(100, (int) round(($raffle->paid_count / max(1, $raffle->total_numbers)) * 100)) }}%"></div>
                             </div>
                             <p class="text-xs font-semibold text-bakery-muted tabular-nums">
-                                {{ $raffle->paid_count }} pagos · {{ $raffle->reserved_count }} reservados · {{ $freeCount }} livres
+                                {{ $raffle->paid_count }} {{ $raffle->paid_count === 1 ? 'pago' : 'pagos' }} ·
+                                {{ $raffle->reserved_count }} {{ $raffle->reserved_count === 1 ? 'reservado' : 'reservados' }} ·
+                                {{ $freeCount }} {{ $freeCount === 1 ? 'livre' : 'livres' }}
                             </p>
                         </div>
                     @endif
@@ -303,14 +305,7 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
                 <x-money-input wire:model="ticket_price" label="Valor do número" required />
                 <flux:input wire:model="total_numbers" label="Qtd. números" type="number" min="2" max="500" inputmode="numeric" required />
             </div>
-            <div class="flex flex-col gap-1">
-                <flux:input wire:model.live="draw_date" label="Data do sorteio (dd/mm/aaaa)" type="date" lang="pt-BR" required />
-                @if ($draw_date !== '')
-                    <p class="text-xs text-bakery-muted tabular-nums">
-                        Sorteio em <strong class="text-bakery-ink">{{ \Carbon\Carbon::parse($draw_date)->format('d/m/Y') }}</strong>
-                    </p>
-                @endif
-            </div>
+            <x-date-br wire:model.live="draw_date" label="Data do sorteio" :value="$draw_date" required />
 
             <div class="flex gap-3 pt-1">
                 <flux:button type="button" wire:click="$set('showCreateModal', false)" class="flex-1">Cancelar</flux:button>
