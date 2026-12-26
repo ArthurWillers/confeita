@@ -128,3 +128,30 @@ test('orders calendar shows day capacity, non-working days, and allows switching
         ->set('viewMode', 'list')
         ->assertSeeText('Lucas Calendário');
 });
+
+test('cancelling an order via confirmation modal hides billing, pix and whatsapp messages', function () {
+    $order = Order::factory()->create([
+        'total_cents' => 15000,
+        'deposit_cents' => 5000,
+        'status' => OrderStatus::Confirmed,
+    ]);
+
+    Livewire::test('pages::orders.show', ['order' => $order])
+        ->assertSeeText('Falta receber')
+        ->assertSeeText('Cobrar no Pix')
+        ->assertSeeText('Cobrar sinal com Pix')
+        ->call('openCancelModal')
+        ->assertSet('showCancelModal', true)
+        ->call('cancelOrder')
+        ->assertSet('showCancelModal', false)
+        ->assertSeeText('Esta encomenda foi cancelada.')
+        ->assertDontSeeText('Falta receber')
+        ->assertDontSeeText('Cobrar no Pix')
+        ->assertDontSeeText('Cobrar sinal com Pix')
+        ->assertDontSeeText('Cancelar encomenda');
+
+    $order->refresh();
+
+    expect($order->status)->toBe(OrderStatus::Cancelled)
+        ->and($order->remainingCents())->toBe(0);
+});

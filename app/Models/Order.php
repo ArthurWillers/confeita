@@ -81,6 +81,10 @@ class Order extends Model
 
     public function remainingCents(): int
     {
+        if ($this->status === OrderStatus::Cancelled) {
+            return 0;
+        }
+
         if ($this->deposit_paid_at !== null) {
             return max(0, $this->total_cents - $this->deposit_cents);
         }
