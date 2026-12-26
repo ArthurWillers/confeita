@@ -77,3 +77,50 @@ test('can view raffle screen and summary totals', function () {
         ->assertSee('R$ 30,00')
         ->assertSee('R$ 15,00');
 });
+
+test('multi-prize raffle draws in order without repeating buyers by default', function () {
+    $service = new RaffleService;
+    $raffle = $service->createRaffle(
+        title: 'Rifa de Páscoa',
+        ticketPriceCents: 1000,
+        totalNumbers: 10,
+        drawDate: today()->addWeek()->toDateString(),
+        prizes: ['Ovo trufado 1kg', 'Caixa de brigadeiros', 'Pix R$ 50'],
+        allowRepeatWinners: false,
+    );
+
+    // Only 2 distinct buyers for 3 prizes -> must refuse
+    $service->reserveTickets($raffle, [1, 2, 3], 'Carlos', '11911110001', markPaid: true);
+    $service->reserveTickets($raffle, [4, 5], 'Bruno', '11911110002', markPaid: true);
+
+    expect(fn () => $service->draw($raffle))->toThrow(DomainException::class);
+
+    // Add 3rd distinct buyer -> succeeds with 3 distinct winners
+    $service->reserveTickets($raffle, [6], 'Diego', '11911110003', markPaid: true);
+    $service->draw($raffle);
+
+    $prizes = $raffle->prizes()->get();
+    expect($prizes)->toHaveCount(3)
+        ->and($prizes->pluck('winner_name')->unique()->count())->toBe(3)
+        ->and($prizes->pluck('position')->all())->toBe([1, 2, 3]);
+});
+
+test('multi-prize raffle can allow repeat winners when enabled', function () {
+    $service = new RaffleService;
+    $raffle = $service->createRaffle(
+        title: 'Rifa dupla',
+        ticketPriceCents: 1000,
+        totalNumbers: 10,
+        drawDate: today()->addWeek()->toDateString(),
+        prizes: ['1º prêmio', '2º prêmio'],
+        allowRepeatWinners: true,
+    );
+
+    $service->reserveTickets($raffle, [1, 2], 'Carlos', '11911110001', markPaid: true);
+    $service->draw($raffle);
+
+    $prizes = $raffle->prizes()->get();
+    expect($prizes)->toHaveCount(2)
+        ->and($prizes->pluck('winner_number')->unique()->count())->toBe(2)
+        ->and($prizes->pluck('winner_name')->unique()->all())->toBe(['Carlos']);
+});

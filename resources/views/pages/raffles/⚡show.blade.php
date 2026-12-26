@@ -262,8 +262,27 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             )
             : '';
 
+        $prizes = $this->raffle->prizes()->get();
+        $winnerNumbers = $prizes->pluck('winner_number')->filter()->map(fn ($n): int => (int) $n)->all();
+        if ($winnerNumbers === [] && $this->raffle->winner_number !== null) {
+            $winnerNumbers = [$this->raffle->winner_number];
+        }
+
+        $prizeWinnerWaUrls = [];
+        foreach ($prizes as $prize) {
+            if ($prize->winner_number !== null && filled($prize->winner_phone)) {
+                $prizeWinnerWaUrls[$prize->id] = $wa->url(
+                    $prize->winner_phone,
+                    $wa->raffleWinner("{$this->raffle->title} ({$prize->position}º prêmio: {$prize->description})", $prize->winner_name ?? 'Ganhador', $prize->winner_number),
+                );
+            }
+        }
+
         return [
             'tickets' => $tickets,
+            'prizes' => $prizes,
+            'winnerNumbers' => $winnerNumbers,
+            'prizeWinnerWaUrls' => $prizeWinnerWaUrls,
             'paidCount' => $paidCount,
             'reservedCount' => $reservedCount,
             'soldCount' => $soldCount,
@@ -309,15 +328,47 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             {{ $money::format($raffle->ticket_price_cents) }} por número · Sorteio em {{ $raffle->draw_date->format('d/m/Y') }}
         </p>
 
+        @if ($prizes->count() > 1 && ! $raffle->isDrawn())
+            <div class="mt-3 rounded-xl bg-bakery-bg p-3.5 text-sm">
+                <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">Prêmios</p>
+                <ol class="mt-1.5 flex flex-col gap-1 text-bakery-ink">
+                    @foreach ($prizes as $prize)
+                        <li><strong class="tabular-nums">{{ $prize->position }}º:</strong> {{ $prize->description }}</li>
+                    @endforeach
+                </ol>
+            </div>
+        @endif
+
         @if ($raffle->isDrawn())
             <div class="mt-4 flex flex-col gap-3 rounded-xl bg-bakery-success-soft p-4 text-bakery-success">
-                <p class="text-lg font-bold">
-                    Ganhador: nº {{ str_pad((string) $raffle->winner_number, 2, '0', STR_PAD_LEFT) }} — {{ $raffle->winner_name }}
-                </p>
-                <p class="text-sm tabular-nums">
+                @if ($prizes->isNotEmpty())
+                    @foreach ($prizes as $prize)
+                        <div class="flex flex-wrap items-center justify-between gap-2 {{ ! $loop->first ? 'border-t border-bakery-success/20 pt-2.5' : '' }}">
+                            <div>
+                                <p class="text-xs font-semibold uppercase tracking-wide opacity-90">
+                                    {{ $prize->position }}º prêmio · {{ $prize->description }}
+                                </p>
+                                <p class="text-base font-bold tabular-nums">
+                                    Nº {{ $prize->formattedWinnerNumber() }} — {{ $prize->winner_name }}
+                                </p>
+                            </div>
+                            @if (! empty($prizeWinnerWaUrls[$prize->id]))
+                                <a href="{{ $prizeWinnerWaUrls[$prize->id] }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-bakery-success px-3.5 text-sm font-semibold text-white">
+                                    <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-4" />
+                                    Avisar
+                                </a>
+                            @endif
+                        </div>
+                    @endforeach
+                @else
+                    <p class="text-lg font-bold">
+                        Ganhador: nº {{ str_pad((string) $raffle->winner_number, 2, '0', STR_PAD_LEFT) }} — {{ $raffle->winner_name }}
+                    </p>
+                @endif
+                <p class="text-xs tabular-nums opacity-90">
                     Sorteado em {{ $raffle->drawn_at?->format('d/m/Y \à\s H:i') }}.
                 </p>
-                @if ($winnerWaUrl !== '')
+                @if ($prizes->isEmpty() && $winnerWaUrl !== '')
                     <a href="{{ $winnerWaUrl }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-bakery-success px-4 text-base font-semibold text-white">
                         <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-5" />
                         Avisar ganhador no WhatsApp
@@ -363,7 +414,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
         @foreach ($tickets as $ticket)
             @php
                 $isSelected = in_array($ticket->number, $selectedNumbers, true);
-                $isWinner = $raffle->isDrawn() && $raffle->winner_number === $ticket->number;
+                $isWinner = $raffle->isDrawn() && in_array($ticket->number, $winnerNumbers, true);
                 $firstName = filled($ticket->buyer_name) ? strtok(trim($ticket->buyer_name), ' ') : '';
                 $classes = match (true) {
                     $isWinner => 'border-bakery-accent bg-bakery-accent text-white ring-2 ring-bakery-accent ring-offset-2',

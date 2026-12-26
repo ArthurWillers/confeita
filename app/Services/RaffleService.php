@@ -5,28 +5,52 @@ namespace App\Services;
 use App\Enums\RaffleStatus;
 use App\Enums\RaffleTicketStatus;
 use App\Models\Raffle;
+use App\Models\RafflePrize;
 use App\Models\RaffleTicket;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 
 class RaffleService
 {
+    /**
+     * @param  array<int, string>  $prizes
+     */
     public function createRaffle(
         string $title,
         int $ticketPriceCents,
         int $totalNumbers,
         string $drawDate,
         bool $isDemo = false,
+        array $prizes = [],
+        bool $allowRepeatWinners = false,
     ): Raffle {
-        return DB::transaction(function () use ($title, $ticketPriceCents, $totalNumbers, $drawDate, $isDemo): Raffle {
+        return DB::transaction(function () use ($title, $ticketPriceCents, $totalNumbers, $drawDate, $isDemo, $prizes, $allowRepeatWinners): Raffle {
             $raffle = Raffle::query()->create([
                 'title' => trim($title),
                 'ticket_price_cents' => max(100, $ticketPriceCents),
                 'total_numbers' => max(2, min(1000, $totalNumbers)),
                 'draw_date' => $drawDate,
                 'status' => RaffleStatus::Open,
+                'allow_repeat_winners' => $allowRepeatWinners,
                 'is_demo' => $isDemo,
             ]);
+
+            $cleanPrizes = array_values(array_filter(
+                array_map(fn (string $item): string => trim($item), $prizes),
+                fn (string $item): bool => $item !== '',
+            ));
+
+            if ($cleanPrizes === []) {
+                $cleanPrizes = [trim($title)];
+            }
+
+            foreach ($cleanPrizes as $idx => $description) {
+                RafflePrize::query()->create([
+                    'raffle_id' => $raffle->id,
+                    'position' => $idx + 1,
+                    'description' => $description,
+                ]);
+            }
 
             $now = now();
             $rows = [];
@@ -169,39 +193,97 @@ class RaffleService
         });
     }
 
-    public function draw(Raffle $raffle): RaffleTicket
+    public function draw(Raffle $raffle, bool $includeReserved = false): RaffleTicket
     {
-        return DB::transaction(function () use ($raffle): RaffleTicket {
+        return DB::transaction(function () use ($raffle, $includeReserved): RaffleTicket {
             $freshRaffle = Raffle::query()->lockForUpdate()->findOrFail($raffle->id);
 
             if ($freshRaffle->isDrawn()) {
                 throw new DomainException('Esta rifa já foi sorteada.');
             }
 
-            $paidTickets = RaffleTicket::query()
+            $eligibleStatuses = $includeReserved
+                ? [RaffleTicketStatus::Paid->value, RaffleTicketStatus::Reserved->value]
+                : [RaffleTicketStatus::Paid->value];
+
+            $eligibleTickets = RaffleTicket::query()
                 ->where('raffle_id', $freshRaffle->id)
-                ->where('status', RaffleTicketStatus::Paid->value)
+                ->whereIn('status', $eligibleStatuses)
                 ->orderBy('number')
                 ->lockForUpdate()
                 ->get();
 
-            if ($paidTickets->isEmpty()) {
+            if ($eligibleTickets->isEmpty()) {
                 throw new DomainException('Nenhum número está pago ainda. Marque pelo menos um número como pago antes de sortear.');
             }
 
-            $winnerIndex = random_int(0, $paidTickets->count() - 1);
-            /** @var RaffleTicket $winner */
-            $winner = $paidTickets[$winnerIndex];
+            $prizes = $freshRaffle->prizes()->lockForUpdate()->get();
+            if ($prizes->isEmpty()) {
+                $prizes = collect([
+                    RafflePrize::query()->create([
+                        'raffle_id' => $freshRaffle->id,
+                        'position' => 1,
+                        'description' => $freshRaffle->title,
+                    ]),
+                ]);
+            }
 
+            $now = now();
+            $pool = $eligibleTickets->values();
+            $firstWinner = null;
+
+            foreach ($prizes as $prize) {
+                if ($pool->isEmpty()) {
+                    throw new DomainException(
+                        $freshRaffle->allow_repeat_winners
+                            ? 'Não há números elegíveis suficientes para sortear todos os prêmios.'
+                            : 'Não há compradores diferentes suficientes para sortear todos os prêmios sem repetir ganhador.',
+                    );
+                }
+
+                $winnerIndex = random_int(0, $pool->count() - 1);
+                /** @var RaffleTicket $winner */
+                $winner = $pool[$winnerIndex];
+
+                $prize->update([
+                    'winner_number' => $winner->number,
+                    'winner_name' => $winner->buyer_name,
+                    'winner_phone' => $winner->buyer_phone,
+                    'drawn_at' => $now,
+                ]);
+
+                if ($firstWinner === null) {
+                    $firstWinner = $winner;
+                }
+
+                if ($freshRaffle->allow_repeat_winners) {
+                    $pool = $pool->reject(fn (RaffleTicket $t): bool => $t->id === $winner->id)->values();
+                } else {
+                    $winnerIdentity = $this->buyerIdentity($winner);
+                    $pool = $pool->reject(fn (RaffleTicket $t): bool => $this->buyerIdentity($t) === $winnerIdentity)->values();
+                }
+            }
+
+            /** @var RaffleTicket $firstWinner */
             $freshRaffle->update([
                 'status' => RaffleStatus::Drawn,
-                'winner_number' => $winner->number,
-                'winner_name' => $winner->buyer_name,
-                'winner_phone' => $winner->buyer_phone,
-                'drawn_at' => now(),
+                'winner_number' => $firstWinner->number,
+                'winner_name' => $firstWinner->buyer_name,
+                'winner_phone' => $firstWinner->buyer_phone,
+                'drawn_at' => $now,
             ]);
 
-            return $winner;
+            return $firstWinner;
         });
+    }
+
+    private function buyerIdentity(RaffleTicket $ticket): string
+    {
+        $phone = preg_replace('/\D+/', '', (string) $ticket->buyer_phone) ?? '';
+        if ($phone !== '') {
+            return 'phone:'.$phone;
+        }
+
+        return 'name:'.mb_strtolower(trim((string) $ticket->buyer_name));
     }
 }

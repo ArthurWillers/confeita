@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property int $total_numbers
  * @property Carbon $draw_date
  * @property RaffleStatus $status
+ * @property bool $allow_repeat_winners
  * @property int|null $winner_number
  * @property string|null $winner_name
  * @property string|null $winner_phone
@@ -26,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, RaffleTicket> $tickets
+ * @property-read Collection<int, RafflePrize> $prizes
  */
 #[Fillable([
     'title',
@@ -33,6 +35,7 @@ use Illuminate\Support\Carbon;
     'total_numbers',
     'draw_date',
     'status',
+    'allow_repeat_winners',
     'winner_number',
     'winner_name',
     'winner_phone',
@@ -54,6 +57,7 @@ class Raffle extends Model
             'total_numbers' => 'integer',
             'draw_date' => 'date',
             'status' => RaffleStatus::class,
+            'allow_repeat_winners' => 'boolean',
             'winner_number' => 'integer',
             'drawn_at' => 'datetime',
             'is_demo' => 'boolean',
@@ -66,6 +70,14 @@ class Raffle extends Model
     public function tickets(): HasMany
     {
         return $this->hasMany(RaffleTicket::class)->orderBy('number');
+    }
+
+    /**
+     * @return HasMany<RafflePrize, $this>
+     */
+    public function prizes(): HasMany
+    {
+        return $this->hasMany(RafflePrize::class)->orderBy('position');
     }
 
     public function isDrawn(): bool

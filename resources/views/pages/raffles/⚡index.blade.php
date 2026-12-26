@@ -20,9 +20,29 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
 
     public string $draw_date = '';
 
+    /** @var array<int, string> */
+    public array $prizes = [''];
+
+    public bool $allow_repeat_winners = false;
+
     public function mount(): void
     {
         $this->draw_date = today()->addWeek()->format('Y-m-d');
+    }
+
+    public function addPrize(): void
+    {
+        $this->prizes[] = '';
+    }
+
+    public function removePrize(int $index): void
+    {
+        if (count($this->prizes) <= 1) {
+            return;
+        }
+
+        unset($this->prizes[$index]);
+        $this->prizes = array_values($this->prizes);
     }
 
     public function createRaffle(RaffleService $service): void
@@ -33,7 +53,7 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
             'total_numbers' => ['required', 'integer', 'min:2', 'max:500'],
             'draw_date' => ['required', 'date'],
         ], [
-            'title.required' => 'Escreva o prêmio da rifa.',
+            'title.required' => 'Escreva o nome ou prêmio principal da rifa.',
             'draw_date.required' => 'Escolha a data do sorteio.',
         ]);
 
@@ -44,9 +64,12 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
             ticketPriceCents: $priceCents,
             totalNumbers: $this->total_numbers,
             drawDate: $this->draw_date,
+            prizes: $this->prizes,
+            allowRepeatWinners: $this->allow_repeat_winners,
         );
 
-        $this->reset(['showCreateModal', 'title']);
+        $this->reset(['showCreateModal', 'title', 'allow_repeat_winners']);
+        $this->prizes = [''];
         session()->flash('status', 'Rifa criada com sucesso!');
 
         $this->redirectRoute('raffles.show', ['raffle' => $raffle->id], navigate: true);
@@ -141,7 +164,42 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
     <flux:modal wire:model="showCreateModal" class="w-full max-w-md">
         <form wire:submit="createRaffle" class="flex flex-col gap-4">
             <h2 class="text-xl font-bold text-bakery-ink">Nova rifa / Pix premiado</h2>
-            <flux:input wire:model="title" label="Prêmio" placeholder="Ex: Bolo de 2kg ou Pix de R$ 200" required />
+            <flux:input wire:model="title" label="Título da rifa" placeholder="Ex: Rifa de Páscoa" required />
+
+            <div class="flex flex-col gap-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-bakery-ink">Prêmios (em ordem de sorteio)</span>
+                    <flux:button type="button" size="sm" wire:click="addPrize" icon="plus" icon:variant="solid">
+                        Prêmio
+                    </flux:button>
+                </div>
+                @foreach ($prizes as $idx => $prize)
+                    <div wire:key="prize-{{ $idx }}" class="flex items-center gap-2">
+                        <div class="flex-1">
+                            <flux:input
+                                wire:model="prizes.{{ $idx }}"
+                                placeholder="{{ ($idx + 1) }}º prêmio (ex: Bolo 2kg ou Pix de R$ 200)"
+                                aria-label="{{ ($idx + 1) }}º prêmio"
+                            />
+                        </div>
+                        @if (count($prizes) > 1)
+                            <button
+                                type="button"
+                                wire:click="removePrize({{ $idx }})"
+                                aria-label="Remover {{ ($idx + 1) }}º prêmio"
+                                class="flex size-12 shrink-0 items-center justify-center rounded-xl text-bakery-danger hover:bg-bakery-danger-soft"
+                            >
+                                <flux:icon.trash variant="solid" class="size-5" />
+                            </button>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+
+            @if (count($prizes) > 1)
+                <flux:checkbox wire:model="allow_repeat_winners" label="Permitir que a mesma pessoa ganhe mais de um prêmio" />
+            @endif
+
             <div class="grid grid-cols-2 gap-3">
                 <x-money-input wire:model="ticket_price" label="Valor do número" required />
                 <flux:input wire:model="total_numbers" label="Qtd. números" type="number" min="2" max="500" inputmode="numeric" required />
