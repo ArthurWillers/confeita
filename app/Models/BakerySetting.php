@@ -125,24 +125,75 @@ class BakerySetting extends Model
     }
 
     /**
+     * Single source of truth for bakery/Pix field validation across Settings, Onboarding, and Dashboard banner.
+     *
+     * @return array<string, string>
+     */
+    public static function validateConfigFields(
+        string $bakeryName,
+        string $ownerName,
+        string $whatsapp,
+        string $pixRecipient,
+        string $pixKey,
+        string $pixCity,
+    ): array {
+        $errors = [];
+        $cleanBakery = trim($bakeryName);
+        $cleanOwner = trim($ownerName);
+        $cleanPhoneDigits = Phone::digits($whatsapp);
+        $cleanRecipient = trim($pixRecipient);
+        $cleanPix = trim($pixKey);
+        $cleanCity = trim($pixCity);
+
+        if ($cleanBakery === '') {
+            $errors['bakery_name'] = 'Escreva o nome da confeitaria.';
+        } elseif (! PixKeyValidator::isRealName($cleanBakery)) {
+            $errors['bakery_name'] = 'Escreva um nome real para a confeitaria (não use apenas números ou telefone).';
+        } elseif ($cleanPix !== '' && $cleanBakery === $cleanPix) {
+            $errors['bakery_name'] = 'O nome da confeitaria não pode ser a sua chave Pix.';
+        } elseif ($cleanPhoneDigits !== '' && Phone::digits($cleanBakery) === $cleanPhoneDigits) {
+            $errors['bakery_name'] = 'O nome da confeitaria não pode ser o seu telefone.';
+        }
+
+        if ($cleanOwner !== '' && ! PixKeyValidator::isRealName($cleanOwner)) {
+            $errors['owner_name'] = 'Escreva um nome real para o responsável.';
+        }
+
+        if ($cleanRecipient !== '' && ! PixKeyValidator::isRealName($cleanRecipient)) {
+            $errors['pix_recipient'] = 'Escreva um nome real para o recebedor do Pix.';
+        }
+
+        if ($cleanPix !== '' && PixKeyValidator::parse($cleanPix) === null) {
+            $errors['pix_key'] = PixKeyValidator::errorMessage($cleanPix);
+        }
+
+        if ($cleanPix !== '' && ! PixKeyValidator::isRealCity($cleanCity)) {
+            $errors['pix_city'] = 'Informe a cidade real (ex: São Paulo, Curitiba). Não use "Brasil".';
+        } elseif ($cleanCity !== '' && ! PixKeyValidator::isRealCity($cleanCity)) {
+            $errors['pix_city'] = 'Informe o nome da sua cidade.';
+        }
+
+        return $errors;
+    }
+
+    /**
      * @return array<int, string>
      */
     public function configurationIssues(): array
     {
-        $issues = [];
+        $fieldErrors = self::validateConfigFields(
+            $this->bakery_name,
+            $this->owner_name,
+            $this->whatsapp,
+            $this->pix_recipient,
+            $this->pix_key,
+            $this->pix_city,
+        );
 
-        if (! PixKeyValidator::isRealName($this->bakery_name) || ($this->pix_key !== '' && trim($this->bakery_name) === trim($this->pix_key))) {
-            $issues[] = 'Nome da confeitaria inválido (não pode ser um número ou a chave Pix).';
-        }
+        $issues = array_values($fieldErrors);
 
-        if (trim($this->pix_key) === '' || PixKeyValidator::parse($this->pix_key) === null) {
-            $issues[] = 'Chave Pix não configurada ou em formato inválido.';
-        } elseif (! PixKeyValidator::isRealCity($this->pix_city)) {
-            $issues[] = 'Cidade do Pix não informada (não pode ser "Brasil").';
-        }
-
-        if (trim($this->pix_key) !== '' && trim($this->pix_recipient) !== '' && ! PixKeyValidator::isRealName($this->pix_recipient)) {
-            $issues[] = 'Nome do recebedor do Pix inválido.';
+        if (trim($this->pix_key) === '') {
+            $issues[] = 'Chave Pix não configurada.';
         }
 
         return $issues;

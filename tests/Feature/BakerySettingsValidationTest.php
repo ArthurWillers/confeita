@@ -76,3 +76,29 @@ test('numeric bakery name or invalid pix never leaks pix key as title and warns 
         ->assertSeeText('Complete os dados da confeitaria')
         ->assertDontSeeText('95325913034');
 });
+
+test('settings show explicit per-field errors, disable save button when invalid, and match dashboard banner', function () {
+    $user = User::factory()->create();
+    BakerySetting::factory()->create([
+        'bakery_name' => '11999998888',
+        'pix_key' => '11999998888',
+        'pix_city' => 'Brasil',
+    ]);
+
+    $this->actingAs($user);
+
+    $bannerIssues = BakerySetting::current()->configurationIssues();
+
+    Livewire::test('pages::settings.bakery')
+        ->assertSeeText($bannerIssues[0])
+        ->assertSeeText('Se for telefone, informe com +55 e DDD')
+        ->assertSeeText('Não use "Brasil"')
+        ->assertSeeHtml('disabled');
+
+    // Onboarding também rejeita telefone como nome
+    BakerySetting::current()->update(['onboarding_completed_at' => null]);
+    Livewire::test('pages::onboarding')
+        ->set('bakery_name', '11999998888')
+        ->call('nextStep')
+        ->assertHasErrors(['bakery_name']);
+});

@@ -108,7 +108,16 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
     {
         if ($this->needsAccount && $this->step === 1) {
             $this->validate([
-                'owner_name' => ['required', 'string', 'max:80'],
+                'owner_name' => [
+                    'required',
+                    'string',
+                    'max:80',
+                    function (string $attribute, mixed $value, Closure $fail): void {
+                        if (! PixKeyValidator::isRealName((string) $value)) {
+                            $fail('Escreva um nome real (não use apenas números ou telefone).');
+                        }
+                    },
+                ],
                 'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
                 'password' => ['required', 'string', Password::default(), 'confirmed'],
             ], [
@@ -147,7 +156,18 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                 'bakery_name.required' => 'Escreva o nome da sua confeitaria.',
             ]);
         } elseif (! $this->needsAccount && $this->step === 2) {
-            $this->validate(['owner_name' => ['required', 'string', 'max:80']], [
+            $this->validate([
+                'owner_name' => [
+                    'required',
+                    'string',
+                    'max:80',
+                    function (string $attribute, mixed $value, Closure $fail): void {
+                        if (! PixKeyValidator::isRealName((string) $value)) {
+                            $fail('Escreva um nome real (não use apenas números ou telefone).');
+                        }
+                    },
+                ],
+            ], [
                 'owner_name.required' => 'Escreva o seu nome.',
             ]);
         } elseif ($this->step === 4) {
@@ -207,9 +227,11 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
 
         $parsedPix = PixKeyValidator::parse($this->pix_key);
         $setting = BakerySetting::current();
+        $cleanBakery = trim($this->bakery_name);
+        $cleanOwner = trim($this->owner_name);
         $setting->update([
-            'bakery_name' => trim($this->bakery_name) !== '' ? trim($this->bakery_name) : 'Minha Confeitaria',
-            'owner_name' => Str::ucfirst(trim($this->owner_name)),
+            'bakery_name' => ($cleanBakery !== '' && PixKeyValidator::isRealName($cleanBakery)) ? $cleanBakery : 'Minha Confeitaria',
+            'owner_name' => ($cleanOwner !== '' && PixKeyValidator::isRealName($cleanOwner)) ? Str::ucfirst($cleanOwner) : $setting->owner_name,
             'whatsapp' => trim($this->whatsapp),
             'pix_recipient' => trim($this->pix_recipient),
             'pix_key' => $parsedPix['normalized'] ?? '',
@@ -238,9 +260,11 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
         $this->ensureAccountCreated();
 
         $setting = BakerySetting::current();
+        $cleanBakery = trim($this->bakery_name);
+        $cleanOwner = trim($this->owner_name);
         $setting->update([
-            'bakery_name' => trim($this->bakery_name) !== '' ? trim($this->bakery_name) : $setting->bakery_name,
-            'owner_name' => trim($this->owner_name) !== '' ? trim($this->owner_name) : $setting->owner_name,
+            'bakery_name' => ($cleanBakery !== '' && PixKeyValidator::isRealName($cleanBakery)) ? $cleanBakery : $setting->bakery_name,
+            'owner_name' => ($cleanOwner !== '' && PixKeyValidator::isRealName($cleanOwner)) ? Str::ucfirst($cleanOwner) : $setting->owner_name,
             'onboarding_completed_at' => now(),
         ]);
 
