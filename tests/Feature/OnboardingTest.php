@@ -104,3 +104,19 @@ test('guest cannot access onboarding once an account already exists', function (
 test('public registration route is disabled for single user mode', function () {
     $this->get('/register')->assertNotFound();
 });
+
+test('pwa manifest, service worker and icons are valid and installable', function () {
+    $manifestPath = public_path('manifest.webmanifest');
+    expect(file_exists($manifestPath))->toBeTrue()
+        ->and(file_exists(public_path('sw.js')))->toBeTrue()
+        ->and(file_exists(public_path('icons/icon-192.png')))->toBeTrue()
+        ->and(file_exists(public_path('icons/icon-512.png')))->toBeTrue()
+        ->and(file_exists(public_path('apple-touch-icon.png')))->toBeTrue();
+
+    $manifest = json_decode((string) file_get_contents($manifestPath), true);
+    expect($manifest['name'])->toBe('Confeita')
+        ->and($manifest['display'])->toBe('standalone')
+        ->and($manifest['lang'])->toBe('pt-BR')
+        ->and($manifest['start_url'])->toBe('/inicio')
+        ->and($manifest['theme_color'])->toBe('#9F2D45');
+});
