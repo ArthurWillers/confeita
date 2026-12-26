@@ -547,16 +547,19 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
 
         <div class="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
             <div class="rounded-xl bg-bakery-bg p-3">
-                <p class="text-bakery-muted">Vendidos</p>
-                <p class="text-lg font-bold tabular-nums text-bakery-ink">{{ $soldCount }}/{{ $raffle->total_numbers }}</p>
-            </div>
-            <div class="rounded-xl bg-bakery-bg p-3">
                 <p class="text-bakery-muted">Pagos</p>
-                <p class="text-lg font-bold tabular-nums text-bakery-success">{{ $paidCount }}</p>
+                <p class="text-lg font-bold tabular-nums text-bakery-success">{{ $paidCount }}/{{ $raffle->total_numbers }}</p>
             </div>
             <div class="rounded-xl bg-bakery-bg p-3">
-                <p class="text-bakery-muted">Falta receber</p>
-                <p class="text-lg font-bold tabular-nums text-bakery-warning">{{ $money::format($pendingCents) }}</p>
+                <p class="text-bakery-muted">Reservados</p>
+                <p class="text-lg font-bold tabular-nums text-bakery-warning">{{ $reservedCount }}</p>
+                @if ($pendingCents > 0)
+                    <p class="text-xs font-medium tabular-nums text-bakery-warning">Falta {{ $money::format($pendingCents) }}</p>
+                @endif
+            </div>
+            <div class="rounded-xl bg-bakery-bg p-3">
+                <p class="text-bakery-muted">Livres</p>
+                <p class="text-lg font-bold tabular-nums text-bakery-ink">{{ $availableCount }}</p>
             </div>
             <div class="rounded-xl bg-bakery-bg p-3">
                 <p class="text-bakery-muted">Arrecadado</p>
@@ -584,9 +587,13 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
 
     <div class="flex flex-wrap gap-3 text-xs font-semibold text-bakery-muted">
         <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm border border-bakery-border bg-bakery-surface"></span> Livre</span>
-        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-bakery-warning-soft border border-bakery-warning/40"></span> Reservado</span>
-        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-bakery-success-soft border border-bakery-success/40"></span> Pago</span>
-        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-bakery-accent"></span> Selecionado</span>
+        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm border border-bakery-warning/40 bg-bakery-warning-soft"></span> Reservado</span>
+        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm border border-bakery-success/40 bg-bakery-success-soft"></span> Pago</span>
+        @if (! $raffle->isDrawn())
+            <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-bakery-accent"></span> Selecionado</span>
+        @else
+            <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-amber-500"></span> Ganhador</span>
+        @endif
     </div>
 
     <div class="grid grid-cols-5 gap-2 sm:grid-cols-10">
@@ -596,7 +603,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                 $isWinner = $raffle->isDrawn() && in_array($ticket->number, $winnerNumbers, true);
                 $firstName = filled($ticket->buyer_name) ? strtok(trim($ticket->buyer_name), ' ') : '';
                 $classes = match (true) {
-                    $isWinner => 'border-bakery-accent bg-bakery-accent text-white ring-2 ring-bakery-accent ring-offset-2',
+                    $isWinner => 'border-amber-600 bg-amber-500 text-white ring-2 ring-amber-500 ring-offset-2',
                     $isSelected => 'border-bakery-accent bg-bakery-accent text-white',
                     $ticket->status === RaffleTicketStatus::Paid => 'border-bakery-success/40 bg-bakery-success-soft text-bakery-success',
                     $ticket->status === RaffleTicketStatus::Reserved => 'border-bakery-warning/40 bg-bakery-warning-soft text-bakery-warning',

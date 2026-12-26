@@ -303,7 +303,7 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
             </div>
             <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
                 @foreach ($openRaffles as $raffle)
-                    @php($sold = $raffle->paid_count + $raffle->reserved_count)
+                    @php($freeCount = max(0, $raffle->total_numbers - $raffle->paid_count - $raffle->reserved_count))
                     <a
                         wire:key="home-raffle-{{ $raffle->id }}"
                         href="{{ route('raffles.show', $raffle) }}"
@@ -317,7 +317,7 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
                             </span>
                         </div>
                         <p class="text-xs text-bakery-muted tabular-nums">
-                            {{ $raffle->paid_count }} pagos · {{ $sold }}/{{ $raffle->total_numbers }} ocupados · Sorteio {{ $raffle->draw_date->format('d/m') }}
+                            {{ $raffle->paid_count }} pagos · {{ $raffle->reserved_count }} reservados · {{ $freeCount }} livres · Sorteio {{ $raffle->draw_date->format('d/m') }}
                         </p>
                     </a>
                 @endforeach

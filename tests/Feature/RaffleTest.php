@@ -261,3 +261,22 @@ test('raffle share modal shows editable whatsapp text preview before copying or 
         ->assertSee('Texto editado para o grupo!')
         ->assertSee('https://wa.me/?text=');
 });
+
+test('raffle separates paid, reserved and free counts and gives winner distinct color from selected', function () {
+    $service = new RaffleService;
+    $raffle = $service->createRaffle('Rifa Cores', 1000, 10, today()->addDays(2)->toDateString());
+    $service->reserveTickets($raffle, [1, 2], 'Ana', '11999990001', markPaid: true);
+    $service->reserveTickets($raffle, [3], 'Bruno', '11999990002', markPaid: false);
+
+    Livewire::test('pages::raffles.show', ['raffle' => $raffle])
+        ->assertDontSeeText('Vendidos')
+        ->assertSeeText('2/10')
+        ->assertSeeText('Reservados')
+        ->assertSeeText('Livres');
+
+    $service->draw($raffle);
+
+    Livewire::test('pages::raffles.show', ['raffle' => $raffle->fresh()])
+        ->assertSeeText('Ganhador')
+        ->assertSeeHtml('bg-amber-500');
+});
