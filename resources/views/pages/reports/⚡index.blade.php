@@ -20,6 +20,8 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
 
     public string $rankBy = 'value';
 
+    public string $exportFeedback = '';
+
     /**
      * @return array{0: \Illuminate\Support\Carbon, 1: \Illuminate\Support\Carbon, 2: string}
      */
@@ -50,6 +52,7 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
     {
         $data = $this->buildReportData($calculator);
         $filename = 'relatorio-confeita-'.$this->period.'-'.now('America/Sao_Paulo')->format('Y-m-d').'.csv';
+        $this->exportFeedback = "Relatório {$filename} exportado.";
 
         return response()->streamDownload(function () use ($data): void {
             $out = fopen('php://output', 'w');
@@ -318,6 +321,15 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
             </button>
         </div>
     </div>
+
+    @if ($exportFeedback !== '')
+        <div role="status" class="flex items-center justify-between gap-3 rounded-xl border border-bakery-success/30 bg-bakery-success-soft px-4 py-3 text-sm font-semibold text-bakery-success print:hidden">
+            <span>{{ $exportFeedback }}</span>
+            <button type="button" wire:click="$set('exportFeedback', '')" aria-label="Fechar aviso">
+                <flux:icon.x-mark variant="solid" class="size-4" />
+            </button>
+        </div>
+    @endif
 
     <section class="grid grid-cols-1 divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface md:grid-cols-2 lg:grid-cols-4 md:divide-x md:divide-y-0">
         <div class="p-5">

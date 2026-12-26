@@ -188,6 +188,10 @@ new #[Layout('layouts::app')] #[Title('Cardápio em PDF')] class extends Compone
                                                 alt="{{ $product->name }}"
                                                 class="h-40 w-full border-b border-bakery-border object-cover"
                                             />
+                                        @else
+                                            <div class="flex h-28 w-full items-center justify-center border-b border-bakery-border bg-bakery-accent-soft/60 text-bakery-accent">
+                                                <flux:icon.cake variant="solid" class="size-10 opacity-70" />
+                                            </div>
                                         @endif
                                         <div class="flex items-start justify-between gap-3 p-3.5">
                                             <div class="min-w-0 flex-1">

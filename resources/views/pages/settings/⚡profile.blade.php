@@ -36,6 +36,7 @@ new #[Title('Minha conta')] class extends Component {
         }
 
         $validated = $this->validate($this->profileRules($user->id));
+        $validated['name'] = Str::ucfirst(trim($validated['name']));
 
         $user->fill($validated);
 

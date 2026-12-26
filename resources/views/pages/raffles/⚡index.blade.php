@@ -303,7 +303,14 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
                 <x-money-input wire:model="ticket_price" label="Valor do número" required />
                 <flux:input wire:model="total_numbers" label="Qtd. números" type="number" min="2" max="500" inputmode="numeric" required />
             </div>
-            <flux:input wire:model="draw_date" label="Data do sorteio" type="date" required />
+            <div class="flex flex-col gap-1">
+                <flux:input wire:model.live="draw_date" label="Data do sorteio (dd/mm/aaaa)" type="date" lang="pt-BR" required />
+                @if ($draw_date !== '')
+                    <p class="text-xs text-bakery-muted tabular-nums">
+                        Sorteio em <strong class="text-bakery-ink">{{ \Carbon\Carbon::parse($draw_date)->format('d/m/Y') }}</strong>
+                    </p>
+                @endif
+            </div>
 
             <div class="flex gap-3 pt-1">
                 <flux:button type="button" wire:click="$set('showCreateModal', false)" class="flex-1">Cancelar</flux:button>

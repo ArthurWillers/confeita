@@ -123,7 +123,12 @@ new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Comp
 
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-                            <p class="text-base font-bold leading-snug text-bakery-ink">{{ $product->name }}</p>
+                            <div class="min-w-0">
+                                <p class="text-base font-bold leading-snug text-bakery-ink">{{ $product->name }}</p>
+                                @if (filled($product->category))
+                                    <p class="text-xs font-medium text-bakery-muted">{{ $product->category }}</p>
+                                @endif
+                            </div>
                             <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $product->availability === $availableEnum ? 'bg-bakery-success-soft text-bakery-success' : 'bg-bakery-warning-soft text-bakery-warning' }}">
                                 {{ $product->availability->label() }}
                             </span>
@@ -149,6 +154,7 @@ new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Comp
                 <thead class="border-b border-bakery-border bg-bakery-bg text-xs font-semibold text-bakery-muted">
                     <tr>
                         <th class="px-4 py-3">Produto</th>
+                        <th class="px-4 py-3">Categoria</th>
                         <th class="px-4 py-3">Venda</th>
                         <th class="px-4 py-3">Custo</th>
                         <th class="px-4 py-3">Sobra</th>
@@ -171,6 +177,9 @@ new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Comp
                                     @endif
                                     <span class="truncate">{{ $product->name }}</span>
                                 </a>
+                            </td>
+                            <td class="px-4 py-3 text-bakery-muted">
+                                {{ $product->category ?: '-' }}
                             </td>
                             <td class="px-4 py-3 font-bold tabular-nums text-bakery-ink whitespace-nowrap">
                                 {{ $money::format($product->price_cents) }} / {{ $product->unit->shortLabel() }}
