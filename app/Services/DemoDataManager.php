@@ -10,6 +10,7 @@ use App\Models\BakerySetting;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Raffle;
 
 class DemoDataManager
 {
@@ -187,11 +188,26 @@ class DemoDataManager
             }
         }
 
+        if (Raffle::query()->where('is_demo', true)->doesntExist()) {
+            $raffleService = app(RaffleService::class);
+            $raffle = $raffleService->createRaffle(
+                title: 'Pix premiado de R$ 200',
+                ticketPriceCents: 1000,
+                totalNumbers: 40,
+                drawDate: today()->addDays(10)->toDateString(),
+                isDemo: true,
+            );
+            $raffleService->reserveTickets($raffle, [3, 7, 15], 'Ana Paula Souza', '11991234567', markPaid: true);
+            $raffleService->reserveTickets($raffle, [12, 22], 'Carla Mendes', '11992345678', markPaid: true);
+            $raffleService->reserveTickets($raffle, [9, 18], 'Juliana Costa', '11993456789', markPaid: false);
+        }
+
         $setting->update(['is_demo_seeded' => true]);
     }
 
     public function clear(): void
     {
+        Raffle::query()->where('is_demo', true)->delete();
         Order::query()->where('is_demo', true)->delete();
         Product::query()->where('is_demo', true)->delete();
         Customer::query()->where('is_demo', true)->delete();

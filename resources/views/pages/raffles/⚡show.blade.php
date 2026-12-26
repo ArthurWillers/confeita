@@ -1,0 +1,469 @@
+<?php
+
+use App\Enums\RaffleTicketStatus;
+use App\Models\BakerySetting;
+use App\Models\Customer;
+use App\Models\Raffle;
+use App\Models\RaffleTicket;
+use App\Services\PixPayload;
+use App\Services\RaffleService;
+use App\Services\WhatsAppMessageBuilder;
+use App\Support\Money;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+
+new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Component
+{
+    public Raffle $raffle;
+
+    /** @var array<int, int> */
+    public array $selectedNumbers = [];
+
+    public bool $showReserveModal = false;
+
+    public string $buyer_name = '';
+
+    public string $buyer_phone = '';
+
+    public string $customer_id = '';
+
+    public bool $mark_paid_now = false;
+
+    public ?int $activeTicketId = null;
+
+    public bool $showTicketModal = false;
+
+    public bool $showDrawModal = false;
+
+    public string $actionError = '';
+
+    public function mount(Raffle $raffle): void
+    {
+        $this->raffle = $raffle;
+    }
+
+    public function tapNumber(int $number): void
+    {
+        $this->actionError = '';
+
+        $ticket = $this->raffle->tickets()->where('number', $number)->first();
+        if ($ticket === null) {
+            return;
+        }
+
+        if ($ticket->status === RaffleTicketStatus::Available) {
+            if ($this->raffle->isDrawn()) {
+                return;
+            }
+
+            if (in_array($number, $this->selectedNumbers, true)) {
+                $this->selectedNumbers = array_values(array_filter(
+                    $this->selectedNumbers,
+                    fn (int $n): bool => $n !== $number,
+                ));
+            } else {
+                $this->selectedNumbers[] = $number;
+                sort($this->selectedNumbers);
+            }
+
+            return;
+        }
+
+        $this->activeTicketId = $ticket->id;
+        $this->showTicketModal = true;
+    }
+
+    public function updatedCustomerId(string $value): void
+    {
+        if ($value === '') {
+            return;
+        }
+
+        $customer = Customer::query()->find((int) $value);
+        if ($customer !== null) {
+            $this->buyer_name = $customer->name;
+            $this->buyer_phone = $customer->phone;
+        }
+    }
+
+    public function openReserveModal(bool $markPaid = false): void
+    {
+        if ($this->selectedNumbers === []) {
+            return;
+        }
+
+        $this->mark_paid_now = $markPaid;
+        $this->actionError = '';
+        $this->showReserveModal = true;
+    }
+
+    public function confirmReservation(RaffleService $service): void
+    {
+        $this->validate([
+            'buyer_name' => ['required', 'string', 'max:120'],
+            'buyer_phone' => ['required', 'string', 'max:30'],
+        ], [
+            'buyer_name.required' => 'Escreva o nome de quem comprou.',
+            'buyer_phone.required' => 'Escreva o WhatsApp.',
+        ]);
+
+        try {
+            $service->reserveTickets(
+                raffle: $this->raffle,
+                numbers: $this->selectedNumbers,
+                buyerName: $this->buyer_name,
+                buyerPhone: $this->buyer_phone,
+                customerId: $this->customer_id !== '' ? (int) $this->customer_id : null,
+                markPaid: $this->mark_paid_now,
+            );
+        } catch (\DomainException $e) {
+            $this->actionError = $e->getMessage();
+
+            return;
+        }
+
+        $this->reset(['selectedNumbers', 'showReserveModal', 'buyer_name', 'buyer_phone', 'customer_id', 'mark_paid_now', 'actionError']);
+        $this->raffle->refresh();
+        session()->flash('status', 'Números registrados!');
+    }
+
+    public function markActivePaid(RaffleService $service): void
+    {
+        $ticket = $this->activeTicketId ? RaffleTicket::query()->find($this->activeTicketId) : null;
+        if ($ticket === null) {
+            return;
+        }
+
+        try {
+            $service->markPaid($ticket);
+        } catch (\DomainException $e) {
+            $this->actionError = $e->getMessage();
+
+            return;
+        }
+
+        $this->raffle->refresh();
+        session()->flash('status', 'Número marcado como pago!');
+    }
+
+    public function releaseActiveTicket(RaffleService $service): void
+    {
+        $ticket = $this->activeTicketId ? RaffleTicket::query()->find($this->activeTicketId) : null;
+        if ($ticket === null) {
+            return;
+        }
+
+        try {
+            $service->releaseTicket($ticket);
+        } catch (\DomainException $e) {
+            $this->actionError = $e->getMessage();
+
+            return;
+        }
+
+        $this->reset(['activeTicketId', 'showTicketModal', 'actionError']);
+        $this->raffle->refresh();
+        session()->flash('status', 'Número liberado.');
+    }
+
+    public function confirmDraw(RaffleService $service): void
+    {
+        try {
+            $winner = $service->draw($this->raffle);
+        } catch (\DomainException $e) {
+            $this->actionError = $e->getMessage();
+            $this->showDrawModal = false;
+
+            return;
+        }
+
+        $this->showDrawModal = false;
+        $this->raffle->refresh();
+        session()->flash('status', "Sorteado! Ganhador: número {$winner->formattedNumber()} ({$winner->buyer_name}).");
+    }
+
+    public function with(PixPayload $pix, WhatsAppMessageBuilder $wa): array
+    {
+        $tickets = $this->raffle->tickets()->get();
+        $paidCount = $tickets->where('status', RaffleTicketStatus::Paid)->count();
+        $reservedCount = $tickets->where('status', RaffleTicketStatus::Reserved)->count();
+        $soldCount = $paidCount + $reservedCount;
+        $collectedCents = $paidCount * $this->raffle->ticket_price_cents;
+        $pendingCents = $reservedCount * $this->raffle->ticket_price_cents;
+
+        $setting = BakerySetting::current();
+        $activeTicket = $this->activeTicketId ? $tickets->firstWhere('id', $this->activeTicketId) : null;
+        $buyerNumbers = [];
+        $buyerTotalCents = 0;
+        $buyerPixCode = '';
+        $buyerPixQr = '';
+        $buyerWaUrl = '';
+
+        if ($activeTicket !== null && filled($activeTicket->buyer_phone)) {
+            $buyerTickets = $tickets->filter(
+                fn (RaffleTicket $t): bool => $t->status !== RaffleTicketStatus::Available && $t->buyer_phone === $activeTicket->buyer_phone,
+            );
+            $unpaidTickets = $buyerTickets->where('status', RaffleTicketStatus::Reserved);
+            $buyerNumbers = $buyerTickets->pluck('number')->all();
+            $chargeCount = $unpaidTickets->isNotEmpty() ? $unpaidTickets->count() : $buyerTickets->count();
+            $buyerTotalCents = $chargeCount * $this->raffle->ticket_price_cents;
+
+            if (filled($setting->pix_key) && $unpaidTickets->isNotEmpty()) {
+                $buyerPixCode = $pix->generate(
+                    pixKey: $setting->pix_key,
+                    merchantName: $setting->bakery_name,
+                    merchantCity: $setting->pix_city,
+                    amountCents: $buyerTotalCents,
+                    txid: 'RIFA'.$this->raffle->id,
+                );
+                $buyerPixQr = $pix->qrSvgDataUri($buyerPixCode);
+            }
+
+            $buyerWaUrl = $wa->url(
+                $activeTicket->buyer_phone,
+                $wa->raffleConfirmation(
+                    raffleTitle: $this->raffle->title,
+                    buyerName: $activeTicket->buyer_name ?? 'Cliente',
+                    numbers: $buyerNumbers,
+                    totalCents: $buyerTotalCents,
+                    isPaid: $unpaidTickets->isEmpty(),
+                    pixCode: $buyerPixCode !== '' ? $buyerPixCode : null,
+                ),
+            );
+        }
+
+        $winnerWaUrl = $this->raffle->isDrawn() && filled($this->raffle->winner_phone)
+            ? $wa->url(
+                $this->raffle->winner_phone,
+                $wa->raffleWinner($this->raffle->title, $this->raffle->winner_name ?? 'Ganhador', (int) $this->raffle->winner_number),
+            )
+            : '';
+
+        return [
+            'tickets' => $tickets,
+            'paidCount' => $paidCount,
+            'reservedCount' => $reservedCount,
+            'soldCount' => $soldCount,
+            'collectedCents' => $collectedCents,
+            'pendingCents' => $pendingCents,
+            'activeTicket' => $activeTicket,
+            'buyerNumbers' => $buyerNumbers,
+            'buyerTotalCents' => $buyerTotalCents,
+            'buyerPixCode' => $buyerPixCode,
+            'buyerPixQr' => $buyerPixQr,
+            'buyerWaUrl' => $buyerWaUrl,
+            'winnerWaUrl' => $winnerWaUrl,
+            'customerOptions' => Customer::query()->orderBy('name')->pluck('name', 'id')->all(),
+            'money' => Money::class,
+        ];
+    }
+};
+?>
+
+<div class="flex flex-col gap-4">
+    <div class="flex items-center justify-between gap-3">
+        <a href="{{ route('raffles.index') }}" wire:navigate class="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-bakery-muted hover:text-bakery-ink">
+            <flux:icon.chevron-left variant="solid" class="size-4" />
+            Todas as rifas
+        </a>
+
+        @if (! $raffle->isDrawn())
+            <flux:button
+                type="button"
+                wire:click="$set('showDrawModal', true)"
+                class="!bg-bakery-ink !text-white font-semibold"
+                size="sm"
+            >
+                Sortear agora
+            </flux:button>
+        @endif
+    </div>
+
+    <section class="rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+        <h1 class="text-xl font-bold text-bakery-ink">{{ $raffle->title }}</h1>
+        <p class="mt-0.5 text-sm text-bakery-muted tabular-nums">
+            {{ $money::format($raffle->ticket_price_cents) }} por número · Sorteio em {{ $raffle->draw_date->format('d/m/Y') }}
+        </p>
+
+        @if ($raffle->isDrawn())
+            <div class="mt-4 flex flex-col gap-3 rounded-xl bg-bakery-success-soft p-4 text-bakery-success">
+                <p class="text-lg font-bold">
+                    Ganhador: nº {{ str_pad((string) $raffle->winner_number, 2, '0', STR_PAD_LEFT) }} — {{ $raffle->winner_name }}
+                </p>
+                <p class="text-sm tabular-nums">
+                    Sorteado em {{ $raffle->drawn_at?->format('d/m/Y \à\s H:i') }}.
+                </p>
+                @if ($winnerWaUrl !== '')
+                    <a href="{{ $winnerWaUrl }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-bakery-success px-4 text-base font-semibold text-white">
+                        <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-5" />
+                        Avisar ganhador no WhatsApp
+                    </a>
+                @endif
+            </div>
+        @endif
+
+        <div class="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            <div class="rounded-xl bg-bakery-bg p-3">
+                <p class="text-bakery-muted">Vendidos</p>
+                <p class="text-lg font-bold tabular-nums text-bakery-ink">{{ $soldCount }}/{{ $raffle->total_numbers }}</p>
+            </div>
+            <div class="rounded-xl bg-bakery-bg p-3">
+                <p class="text-bakery-muted">Pagos</p>
+                <p class="text-lg font-bold tabular-nums text-bakery-success">{{ $paidCount }}</p>
+            </div>
+            <div class="rounded-xl bg-bakery-bg p-3">
+                <p class="text-bakery-muted">Falta receber</p>
+                <p class="text-lg font-bold tabular-nums text-bakery-warning">{{ $money::format($pendingCents) }}</p>
+            </div>
+            <div class="rounded-xl bg-bakery-bg p-3">
+                <p class="text-bakery-muted">Arrecadado</p>
+                <p class="text-lg font-bold tabular-nums text-bakery-success">{{ $money::format($collectedCents) }}</p>
+            </div>
+        </div>
+    </section>
+
+    @if ($actionError !== '')
+        <div role="alert" class="rounded-xl border border-bakery-danger/40 bg-bakery-danger-soft px-4 py-3 text-sm font-semibold text-bakery-danger">
+            {{ $actionError }}
+        </div>
+    @endif
+
+    <div class="flex flex-wrap gap-3 text-xs font-semibold text-bakery-muted">
+        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm border border-bakery-border bg-bakery-surface"></span> Livre</span>
+        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-bakery-warning-soft border border-bakery-warning/40"></span> Reservado</span>
+        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-bakery-success-soft border border-bakery-success/40"></span> Pago</span>
+        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-bakery-accent"></span> Selecionado</span>
+    </div>
+
+    <div class="grid grid-cols-5 gap-2 sm:grid-cols-10">
+        @foreach ($tickets as $ticket)
+            @php
+                $isSelected = in_array($ticket->number, $selectedNumbers, true);
+                $isWinner = $raffle->isDrawn() && $raffle->winner_number === $ticket->number;
+                $classes = match (true) {
+                    $isWinner => 'border-bakery-accent bg-bakery-accent text-white ring-2 ring-bakery-accent ring-offset-2',
+                    $isSelected => 'border-bakery-accent bg-bakery-accent text-white',
+                    $ticket->status === RaffleTicketStatus::Paid => 'border-bakery-success/40 bg-bakery-success-soft text-bakery-success',
+                    $ticket->status === RaffleTicketStatus::Reserved => 'border-bakery-warning/40 bg-bakery-warning-soft text-bakery-warning',
+                    default => 'border-bakery-border bg-bakery-surface text-bakery-ink hover:bg-bakery-surface-muted',
+                };
+            @endphp
+            <button
+                type="button"
+                wire:key="ticket-{{ $ticket->id }}"
+                wire:click="tapNumber({{ $ticket->number }})"
+                class="flex min-h-[50px] flex-col items-center justify-center rounded-xl border text-base font-bold tabular-nums transition {{ $classes }}"
+                aria-label="Número {{ $ticket->formattedNumber() }} — {{ $ticket->status->label() }}"
+            >
+                <span>{{ $ticket->formattedNumber() }}</span>
+            </button>
+        @endforeach
+    </div>
+
+    @if ($selectedNumbers !== [])
+        <div class="sticky bottom-20 z-20 flex flex-col gap-2 rounded-2xl border border-bakery-accent/30 bg-bakery-surface p-4 shadow-lg">
+            <p class="text-sm font-bold text-bakery-ink tabular-nums">
+                {{ count($selectedNumbers) }} selecionado(s) · Total: {{ $money::format(count($selectedNumbers) * $raffle->ticket_price_cents) }}
+            </p>
+            <div class="grid grid-cols-2 gap-2">
+                <flux:button type="button" wire:click="openReserveModal(false)" class="font-semibold">
+                    Reservar
+                </flux:button>
+                <flux:button type="button" wire:click="openReserveModal(true)" variant="primary" class="!bg-bakery-success !text-white font-semibold">
+                    Já está pago
+                </flux:button>
+            </div>
+        </div>
+    @endif
+
+    <flux:modal wire:model="showReserveModal" class="w-full max-w-md">
+        <form wire:submit="confirmReservation" class="flex flex-col gap-4">
+            <div>
+                <h2 class="text-xl font-bold text-bakery-ink">
+                    {{ $mark_paid_now ? 'Marcar como pago' : 'Reservar números' }}
+                </h2>
+                <p class="mt-0.5 text-sm text-bakery-muted tabular-nums">
+                    Números: {{ implode(', ', array_map(fn (int $n) => str_pad((string) $n, 2, '0', STR_PAD_LEFT), $selectedNumbers)) }}
+                    ({{ $money::format(count($selectedNumbers) * $raffle->ticket_price_cents) }})
+                </p>
+            </div>
+
+            @if ($customerOptions !== [])
+                <x-select wire:model.live="customer_id" label="Escolher cliente salvo (opcional)" :options="$customerOptions" :value="$customer_id" searchable placeholder="Preencher manualmente" />
+            @endif
+
+            <flux:input wire:model="buyer_name" label="Nome de quem pegou" required />
+            <flux:input wire:model="buyer_phone" label="WhatsApp" type="tel" inputmode="tel" required />
+
+            <div class="flex gap-3">
+                <flux:button type="button" wire:click="$set('showReserveModal', false)" class="flex-1">Cancelar</flux:button>
+                <flux:button type="submit" variant="primary" class="flex-1 !bg-bakery-accent !text-white font-semibold">Confirmar</flux:button>
+            </div>
+        </form>
+    </flux:modal>
+
+    <flux:modal wire:model="showTicketModal" class="w-full max-w-md">
+        @if ($activeTicket)
+            <div class="flex flex-col gap-4">
+                <div>
+                    <p class="text-sm font-semibold text-bakery-muted">Número {{ $activeTicket->formattedNumber() }}</p>
+                    <h2 class="text-xl font-bold text-bakery-ink">{{ $activeTicket->buyer_name }}</h2>
+                    <p class="text-sm text-bakery-muted tabular-nums">{{ $activeTicket->buyer_phone }}</p>
+                </div>
+
+                @if ($buyerPixCode !== '')
+                    <div class="flex flex-col items-center gap-3 rounded-xl bg-bakery-bg p-4" x-data="{ copied: false }">
+                        <p class="text-base font-bold tabular-nums text-bakery-ink">
+                            Pix pendente: {{ $money::format($buyerTotalCents) }}
+                        </p>
+                        <img src="{{ $buyerPixQr }}" alt="QR Code Pix" class="size-40 rounded-xl bg-white p-2" />
+                        <button
+                            type="button"
+                            x-on:click="navigator.clipboard?.writeText(@js($buyerPixCode)); copied = true; setTimeout(() => copied = false, 2000)"
+                            class="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-bakery-ink px-3 text-sm font-semibold text-white"
+                        >
+                            <span x-text="copied ? 'Copiado!' : 'Copiar Pix copia e cola'">Copiar Pix copia e cola</span>
+                        </button>
+                    </div>
+                @endif
+
+                <div class="flex flex-col gap-2">
+                    @if ($activeTicket->status === RaffleTicketStatus::Reserved && ! $raffle->isDrawn())
+                        <flux:button type="button" wire:click="markActivePaid" variant="primary" class="w-full !bg-bakery-success !text-white font-semibold">
+                            Marcar como pago
+                        </flux:button>
+                    @endif
+
+                    @if ($buyerWaUrl !== '')
+                        <a href="{{ $buyerWaUrl }}" target="_blank" rel="noopener noreferrer" class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-bakery-border bg-bakery-bg px-4 text-base font-semibold text-bakery-ink">
+                            <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-5 text-bakery-success" />
+                            Enviar mensagem no WhatsApp
+                        </a>
+                    @endif
+
+                    @if (! $raffle->isDrawn())
+                        <flux:button type="button" wire:click="releaseActiveTicket" wire:confirm="Liberar este número para outra pessoa?" class="w-full !text-bakery-danger font-semibold">
+                            Liberar número
+                        </flux:button>
+                    @endif
+                </div>
+            </div>
+        @endif
+    </flux:modal>
+
+    <flux:modal wire:model="showDrawModal" class="w-full max-w-md">
+        <div class="flex flex-col gap-4">
+            <h2 class="text-xl font-bold text-bakery-ink">Confirmar sorteio</h2>
+            <p class="text-base text-bakery-muted">
+                O sorteio escolhe um ganhador apenas entre os <strong>{{ $paidCount }} números pagos</strong>. Depois de sortear, o resultado fica gravado e não pode ser desfeito.
+            </p>
+            <div class="flex gap-3">
+                <flux:button type="button" wire:click="$set('showDrawModal', false)" class="flex-1">Cancelar</flux:button>
+                <flux:button type="button" wire:click="confirmDraw" variant="primary" class="flex-1 !bg-bakery-accent !text-white font-semibold">
+                    Sortear agora
+                </flux:button>
+            </div>
+        </div>
+    </flux:modal>
+</div>

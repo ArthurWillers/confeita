@@ -28,6 +28,7 @@ Route::middleware(['auth', 'verified', 'onboarded'])->group(function () {
     Route::livewire('produtos/{product}/editar', 'pages::products.form')->name('products.edit');
 
     Route::livewire('rifas', 'pages::raffles.index')->name('raffles.index');
+    Route::livewire('rifas/{raffle}', 'pages::raffles.show')->name('raffles.show');
     Route::livewire('mais', 'pages::more')->name('more');
 });
 
