@@ -280,14 +280,14 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
             </button>
         @endif
 
-        @if ($order->status === OrderStatus::Delivered && $order->remainingCents() > 0)
+        @if ($order->status !== OrderStatus::Cancelled && $order->remainingCents() > 0 && ($order->deposit_cents === 0 || $order->isDepositPaid()))
             <flux:button
                 type="button"
                 wire:click="markBalancePaid"
                 variant="primary"
                 class="w-full !bg-bakery-success !text-white text-base font-semibold"
             >
-                Baixar pagamento restante ({{ $money::format($order->remainingCents()) }})
+                Marcar restante como pago ({{ $money::format($order->remainingCents()) }})
             </flux:button>
         @elseif ($order->isBalancePaid())
             <div class="flex items-center gap-2 rounded-xl bg-bakery-success-soft px-4 py-3 text-sm font-semibold text-bakery-success">
@@ -356,6 +356,15 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
                 </p>
             @elseif ($pixCode !== '')
                 <div class="flex flex-col items-center gap-3 rounded-xl bg-bakery-bg p-4" x-data="{ copied: false }">
+                    <p class="text-xs font-semibold text-bakery-muted">
+                        @if ($order->deposit_cents > 0 && $pixTarget === 'deposit')
+                            Mostrando Pix do sinal{{ $order->isDepositPaid() ? ' (já marcado como pago)' : '' }}
+                        @elseif ($order->deposit_cents > 0 && $pixTarget === 'total')
+                            Mostrando Pix do restante
+                        @else
+                            Mostrando Pix do valor total
+                        @endif
+                    </p>
                     <p class="text-lg font-bold tabular-nums text-bakery-ink">{{ $money::format($pixAmountCents) }}</p>
                     <img src="{{ $pixQr }}" alt="QR Code Pix" class="size-48 rounded-xl bg-white p-2" />
                     <button

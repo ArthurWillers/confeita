@@ -183,11 +183,12 @@ test('status rollback requires confirmation and records history, delivered order
         ->and($order->status_history[0]['from'])->toBe('ready')
         ->and($order->status_history[0]['to'])->toBe('confirmed');
 
-    // Avançar para Entregue e baixar restante
-    $order->transitionTo(OrderStatus::Delivered);
-
+    // Baixar restante já funciona antes de Entregue (após o sinal pago)
     Livewire::test('pages::orders.show', ['order' => $order->fresh()])
-        ->assertSeeText('Baixar pagamento restante (R$ 80,00)')
+        ->assertSeeText('Mostrando Pix do restante')
+        ->assertSeeText('Marcar restante como pago (R$ 80,00)')
+        ->set('pixTarget', 'deposit')
+        ->assertSeeText('Mostrando Pix do sinal')
         ->call('markBalancePaid')
         ->assertSeeText('Pagamento quitado');
 
