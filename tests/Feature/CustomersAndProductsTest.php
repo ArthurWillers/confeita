@@ -79,3 +79,25 @@ test('demo data can be seeded and cleared cleanly', function () {
         ->and(Product::query()->where('is_demo', true)->count())->toBe(0)
         ->and(Customer::query()->whereKey($realCustomer->id)->exists())->toBeTrue();
 });
+
+test('changing recipe yield recalculates unit cost and suggested price live', function () {
+    $user = User::factory()->create();
+    BakerySetting::factory()->create(['default_margin_percent' => 100]);
+
+    $this->actingAs($user);
+
+    Livewire::test('pages::products.form')
+        ->set('name', 'Bolo teste')
+        ->set('price', '50,00')
+        ->set('ingredients', [
+            ['name' => 'Base', 'quantity_label' => '1 receita', 'cost' => '25,00'],
+        ])
+        ->set('yield_quantity', 1)
+        ->assertSeeText('Custa R$ 25,00 para fazer')
+        ->assertSeeText('R$ 50,00')
+        ->set('yield_quantity', '')
+        ->set('yield_quantity', '2')
+        ->assertSeeText('Custa R$ 12,50 para fazer')
+        ->assertSeeText('Receita inteira: R$ 25,00 ÷ 2 unidades = R$ 12,50 por unidade.')
+        ->assertSeeText('Preço sugerido por unidade (100%): R$ 25,00');
+});

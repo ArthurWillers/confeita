@@ -36,9 +36,9 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
 
     public string $energy_cost = '';
 
-    public int $yield_quantity = 1;
+    public string $yield_quantity = '1';
 
-    public int $margin_percent = 100;
+    public string $margin_percent = '100';
 
     public bool $is_active = true;
 
@@ -51,7 +51,7 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
 
     public function mount(?Product $product = null): void
     {
-        $this->margin_percent = max(0, BakerySetting::current()->default_margin_percent);
+        $this->margin_percent = (string) max(0, BakerySetting::current()->default_margin_percent);
 
         if ($product !== null && $product->exists) {
             $product->load('ingredients');
@@ -64,7 +64,7 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
             $this->min_lead_days = $product->min_lead_days;
             $this->packaging_cost = Money::toInput($product->packaging_cost_cents);
             $this->energy_cost = Money::toInput($product->energy_cost_cents);
-            $this->yield_quantity = max(1, $product->yield_quantity);
+            $this->yield_quantity = (string) max(1, $product->yield_quantity);
             $this->is_active = $product->is_active;
             $this->existingPhotoUrl = $product->photoUrl();
             $this->ingredients = $product->ingredients
@@ -122,9 +122,9 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
             ingredientCostsCents: $ingredientCosts,
             packagingCents: Money::parseToCents($this->packaging_cost),
             energyCents: Money::parseToCents($this->energy_cost),
-            yieldQty: max(1, $this->yield_quantity),
+            yieldQty: max(1, (int) $this->yield_quantity),
             salePriceCents: Money::parseToCents($this->price),
-            marginPercent: max(0, $this->margin_percent),
+            marginPercent: max(0, (int) $this->margin_percent),
         );
     }
 
@@ -154,7 +154,7 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
             'min_lead_days' => $this->min_lead_days,
             'packaging_cost_cents' => max(0, Money::parseToCents($this->packaging_cost)),
             'energy_cost_cents' => max(0, Money::parseToCents($this->energy_cost)),
-            'yield_quantity' => max(1, $this->yield_quantity),
+            'yield_quantity' => max(1, (int) $this->yield_quantity),
             'is_active' => $this->is_active,
         ];
 
@@ -264,9 +264,14 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
             <p class="text-base font-bold leading-snug tabular-nums">
                 Custa <span class="whitespace-nowrap">{{ $money::format($summary['unit_cost_cents']) }}</span> para fazer, você vende por <span class="whitespace-nowrap">{{ $money::format($summary['price_cents']) }}</span>, sobra <span class="whitespace-nowrap">{{ $money::format($summary['profit_cents']) }}</span>{{ $summary['price_cents'] > 0 ? ' ('.$summary['profit_margin_percent'].'% de lucro)' : '' }}.
             </p>
+            @if ((int) $yield_quantity > 1)
+                <p class="mt-1 text-xs font-medium tabular-nums opacity-90">
+                    Receita inteira: {{ $money::format($summary['batch_cost_cents']) }} ÷ {{ (int) $yield_quantity }} unidades = {{ $money::format($summary['unit_cost_cents']) }} por unidade.
+                </p>
+            @endif
             <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span class="tabular-nums">
-                    Preço sugerido ({{ $margin_percent }}%): <strong class="whitespace-nowrap">{{ $money::format($summary['suggested_price_cents']) }}</strong>
+                    Preço sugerido por unidade ({{ (int) $margin_percent }}%): <strong class="whitespace-nowrap">{{ $money::format($summary['suggested_price_cents']) }}</strong>
                 </span>
                 <button
                     type="button"
@@ -319,8 +324,8 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
         </div>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <flux:input wire:model.live.debounce.300ms="yield_quantity" label="Rendimento (quantas vendas dá)" type="number" min="1" max="500" inputmode="numeric" />
-            <flux:input wire:model.live.debounce.300ms="margin_percent" label="Margem para sugerir preço (%)" type="number" min="0" max="1000" inputmode="numeric" />
+            <flux:input wire:model.live="yield_quantity" label="Rende quantas unidades" type="number" min="1" max="500" inputmode="numeric" />
+            <flux:input wire:model.live="margin_percent" label="Margem para sugerir preço (%)" type="number" min="0" max="1000" inputmode="numeric" />
         </div>
     </section>
 

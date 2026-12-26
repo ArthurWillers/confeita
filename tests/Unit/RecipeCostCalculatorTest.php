@@ -55,3 +55,18 @@ test('handles zero sale price without division by zero', function () {
     expect($result['profit_cents'])->toBe(-1000)
         ->and($result['profit_margin_percent'])->toBe(0);
 });
+
+test('recipe of 25 reais yielding 2 units costs 12,50 and suggests 25,00 at 100 percent', function () {
+    $calculator = new RecipeCostCalculator;
+
+    $one = $calculator->calculateFromValues([2500], 0, 0, 1, 5000, 100);
+    $two = $calculator->calculateFromValues([2500], 0, 0, 2, 5000, 100);
+    $twelve = $calculator->calculateFromValues([3000], 0, 0, 12, 500, 100);
+
+    expect($one['unit_cost_cents'])->toBe(2500)
+        ->and($one['suggested_price_cents'])->toBe(5000)
+        ->and($two['unit_cost_cents'])->toBe(1250)
+        ->and($two['suggested_price_cents'])->toBe(2500)
+        ->and($twelve['unit_cost_cents'])->toBe(250)
+        ->and($twelve['suggested_price_cents'])->toBe(500);
+});
