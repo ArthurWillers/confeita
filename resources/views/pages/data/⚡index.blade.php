@@ -48,7 +48,8 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
     public function downloadTemplate(CsvCatalogService $service): StreamedResponse
     {
         $csv = $service->templateCsv($this->type);
-        $filename = "modelo-{$this->type}-confeita.csv";
+        $slug = CsvCatalogService::fileSlug($this->type);
+        $filename = "modelo-{$slug}-confeita.csv";
         $this->feedbackMessage = "Modelo {$filename} baixado.";
 
         return response()->streamDownload(function () use ($csv): void {
@@ -59,8 +60,9 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
     public function exportCurrent(CsvCatalogService $service): StreamedResponse
     {
         $csv = $service->exportCsv($this->type);
-        $filename = "exportacao-{$this->type}-".now('America/Sao_Paulo')->format('Y-m-d').'.csv';
-        $this->feedbackMessage = "Backup {$filename} exportado.";
+        $slug = CsvCatalogService::fileSlug($this->type);
+        $filename = "exportacao-{$slug}-".now('America/Sao_Paulo')->format('Y-m-d').'.csv';
+        $this->feedbackMessage = "Cópia {$filename} exportada.";
 
         return response()->streamDownload(function () use ($csv): void {
             echo $csv;
@@ -74,7 +76,7 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
 
         $exitCode = Artisan::call('confeita:backup', ['--path' => $tempPath]);
         if ($exitCode !== 0 || ! file_exists($tempPath)) {
-            $this->addError('backup', 'Não deu para gerar o backup agora. Tente pelo terminal: sail artisan confeita:backup');
+            $this->addError('backup', 'Não deu para gerar o backup agora. Tente de novo em alguns segundos.');
 
             return null;
         }
@@ -319,32 +321,21 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
         </section>
     @endif
 
-    <section class="flex flex-col gap-3 rounded-xl border border-bakery-border bg-bakery-surface p-5">
+    <section class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-bakery-border bg-bakery-surface p-5">
         <div>
-            <h2 class="text-base font-bold text-bakery-ink">Backup completo do banco</h2>
+            <h2 class="text-base font-bold text-bakery-ink">Backup completo do sistema</h2>
             <p class="mt-0.5 text-sm text-bakery-muted">
-                Baixe uma cópia inteira do sistema (clientes, encomendas, rifas, receitas, compras e estoque) em um único arquivo <code>.sqlite</code>.
+                Para guardar uma cópia inteira de clientes, encomendas, rifas, receitas, compras e estoque, abra a tela de Backup.
             </p>
         </div>
 
-        @error('backup')
-            <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $message }}</p>
-        @enderror
-
-        <div class="flex flex-wrap items-center gap-3">
-            <flux:button
-                type="button"
-                wire:click="downloadDatabaseBackup"
-                icon="arrow-down-tray"
-                icon:variant="solid"
-                class="font-semibold"
-            >
-                Baixar backup completo (.sqlite)
-            </flux:button>
-        </div>
-
-        <p class="text-xs text-bakery-muted">
-            Para restaurar um backup pelo terminal: <code class="rounded bg-bakery-bg px-1.5 py-0.5 text-bakery-ink">./vendor/bin/sail artisan confeita:restore caminho/do-arquivo.sqlite</code>
-        </p>
+        <a
+            href="{{ route('backup.index') }}"
+            wire:navigate
+            class="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-bakery-border bg-bakery-bg px-4 text-sm font-semibold text-bakery-ink hover:bg-bakery-surface-muted"
+        >
+            <flux:icon.arrow-down-tray variant="solid" class="size-4 text-bakery-accent" />
+            Abrir Backup
+        </a>
     </section>
 </div>

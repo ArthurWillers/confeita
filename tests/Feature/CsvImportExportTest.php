@@ -68,9 +68,10 @@ test('csv imports ingredients, products and recipes and exports templates and ba
 
     Livewire::test('pages::data.index')
         ->call('downloadTemplate')
-        ->assertFileDownloaded()
+        ->assertFileDownloaded('modelo-clientes-confeita.csv')
+        ->set('type', 'ingredients')
         ->call('exportCurrent')
-        ->assertFileDownloaded();
+        ->assertFileDownloaded('exportacao-insumos-'.now('America/Sao_Paulo')->format('Y-m-d').'.csv');
 });
 
 test('csv detects duplicates inside the same file, across reimports, and matches recipes ignoring accents and case', function () {

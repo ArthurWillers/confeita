@@ -8,7 +8,7 @@
         ['label' => 'Encomendas', 'route' => 'orders.index', 'pattern' => 'orders.*', 'icon' => 'calendar-days'],
         ['label' => 'Clientes', 'route' => 'customers.index', 'pattern' => 'customers.*', 'icon' => 'users'],
         ['label' => 'Rifa', 'route' => 'raffles.index', 'pattern' => 'raffles.*', 'icon' => 'ticket'],
-        ['label' => 'Mais', 'route' => 'more', 'pattern' => 'more|products.*|ingredients.*|purchases.*|data.*|menu.*|reports.*|bakery.settings|profile.edit|security.edit', 'icon' => 'squares-2x2'],
+        ['label' => 'Mais', 'route' => 'more', 'pattern' => 'more|products.*|ingredients.*|purchases.*|data.*|backup.*|menu.*|reports.*|bakery.settings|profile.edit|security.edit', 'icon' => 'squares-2x2'],
     ];
     $desktopNavItems = [
         ['label' => 'Início', 'route' => 'dashboard', 'pattern' => 'dashboard', 'icon' => 'home'],
@@ -21,6 +21,7 @@
         ['label' => 'Cardápio PDF', 'route' => 'menu.index', 'pattern' => 'menu.*', 'icon' => 'document-arrow-down'],
         ['label' => 'Relatórios', 'route' => 'reports.index', 'pattern' => 'reports.*', 'icon' => 'chart-bar'],
         ['label' => 'Importar CSV', 'route' => 'data.index', 'pattern' => 'data.*', 'icon' => 'arrow-up-tray'],
+        ['label' => 'Backup', 'route' => 'backup.index', 'pattern' => 'backup.*', 'icon' => 'arrow-down-tray'],
         ['label' => 'Configurações', 'route' => 'bakery.settings', 'pattern' => 'bakery.settings', 'icon' => 'cog-6-tooth'],
         ['label' => 'Minha conta', 'route' => 'profile.edit', 'pattern' => 'profile.edit|security.edit', 'icon' => 'user-circle'],
     ];

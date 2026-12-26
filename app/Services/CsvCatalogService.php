@@ -30,6 +30,17 @@ class CsvCatalogService
         ];
     }
 
+    public static function fileSlug(string $type): string
+    {
+        return match ($type) {
+            'customers' => 'clientes',
+            'ingredients' => 'insumos',
+            'products' => 'produtos',
+            'recipes' => 'receitas',
+            default => $type,
+        };
+    }
+
     public function templateCsv(string $type): string
     {
         return match ($type) {

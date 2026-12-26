@@ -232,8 +232,8 @@ test('raffle prize linked to product pulls recipe cost, shows profit vs collecte
 
     $service->reserveTickets($raffle, [1, 2, 3, 4, 5, 6], 'Maria', '11988887777', markPaid: true); // R$ 60,00 arrecadado
 
-    // Arrecadado R$ 60,00 - Gasto prêmios R$ 40,00 = Sobra R$ 20,00
-    Livewire::test('pages::raffles.show', ['raffle' => $raffle])
+    // Arrecadado R$ 60,00 - Gasto prêmios R$ 40,00 = Sobra R$ 20,00 (e "Arrecadado" só aparece 1 vez)
+    $component = Livewire::test('pages::raffles.show', ['raffle' => $raffle])
         ->assertSeeText('Gasto prêmios')
         ->assertSeeText('R$ 40,00')
         ->assertSeeText('R$ 20,00')
@@ -243,6 +243,8 @@ test('raffle prize linked to product pulls recipe cost, shows profit vs collecte
         ->call('savePrizeEdit')
         ->assertSeeText('R$ 50,00')
         ->assertSeeText('R$ 10,00');
+
+    expect(substr_count($component->html(), 'Arrecadado'))->toBe(1);
 
     expect($prize->fresh()->cost_cents)->toBe(5000);
 });

@@ -546,7 +546,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             </div>
         @endif
 
-        <div class="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        <div class="mt-4 grid grid-cols-2 gap-3 text-sm {{ $prizeCostCents > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-4' }}">
             <div class="rounded-xl bg-bakery-bg p-3">
                 <p class="text-bakery-muted">Pagos</p>
                 <p class="text-lg font-bold tabular-nums text-bakery-success">{{ $paidCount }}/{{ $raffle->total_numbers }}</p>
@@ -562,10 +562,12 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                 <p class="text-bakery-muted">Livres</p>
                 <p class="text-lg font-bold tabular-nums text-bakery-ink">{{ $availableCount }}</p>
             </div>
-            <div class="rounded-xl bg-bakery-bg p-3">
-                <p class="text-bakery-muted">Arrecadado</p>
-                <p class="text-lg font-bold tabular-nums text-bakery-success">{{ $money::format($collectedCents) }}</p>
-            </div>
+            @if ($prizeCostCents === 0)
+                <div class="rounded-xl bg-bakery-bg p-3">
+                    <p class="text-bakery-muted">Arrecadado</p>
+                    <p class="text-lg font-bold tabular-nums text-bakery-success">{{ $money::format($collectedCents) }}</p>
+                </div>
+            @endif
         </div>
 
         <div class="mt-4">

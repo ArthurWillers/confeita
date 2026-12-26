@@ -49,6 +49,7 @@ Route::middleware(['auth', 'verified', 'onboarded'])->group(function () {
 
     Route::livewire('relatorios', 'pages::reports.index')->name('reports.index');
     Route::livewire('dados', 'pages::data.index')->name('data.index');
+    Route::livewire('backup', 'pages::backup')->name('backup.index');
     Route::livewire('configuracoes/confeitaria', 'pages::settings.bakery')->name('bakery.settings');
     Route::livewire('mais', 'pages::more')->name('more');
 });
