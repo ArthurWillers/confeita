@@ -5,6 +5,8 @@ use App\Enums\ProductAvailability;
 use App\Jobs\GenerateMenuPdf;
 use App\Models\BakerySetting;
 use App\Models\Customer;
+use App\Models\Ingredient;
+use App\Models\IngredientPurchase;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
@@ -151,11 +153,23 @@ test('reports include raffle revenue, remaining balance, estimated profit from r
     );
     $raffleService->reserveTickets($raffle, [1, 2, 3], 'Carlos', '11999990000', markPaid: true); // R$ 30,00 - R$ 10,00 prêmio = R$ 20,00
 
+    $ingredient = Ingredient::factory()->create(['name' => 'Açúcar']);
+    IngredientPurchase::query()->create([
+        'ingredient_id' => $ingredient->id,
+        'quantity' => 1000,
+        'total_paid_cents' => 1800, // R$ 18,00 gasto real em compras
+        'purchased_at' => today(),
+    ]);
+
     // Total sales = 40,00 + 30,00 = R$ 70,00
+    // Real profit = 70,00 - 18,00 = R$ 52,00
     // Estimated profit = 24,00 + (30,00 - 10,00) = R$ 44,00
     // Remaining receivable = R$ 25,00
     Livewire::test('pages::reports.index')
         ->assertSeeText('R$ 70,00')
+        ->assertSeeText('Lucro real (caixa)')
+        ->assertSeeText('R$ 52,00')
+        ->assertSeeText('Lucro estimado (ficha técnica)')
         ->assertSeeText('R$ 44,00')
         ->assertSeeText('R$ 25,00')
         ->assertSeeText('Bolo de pote')

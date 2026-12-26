@@ -3,6 +3,7 @@
 use App\Enums\OrderStatus;
 use App\Enums\RaffleTicketStatus;
 use App\Models\Customer;
+use App\Models\IngredientPurchase;
 use App\Models\Order;
 use App\Models\RafflePrize;
 use App\Models\RaffleTicket;
@@ -62,7 +63,9 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
             fputcsv($out, ['Total em vendas', Money::format($data['totalSalesCents'])], ';');
             fputcsv($out, ['Custo estimado das receitas', Money::format($data['estimatedCostCents'])], ';');
             fputcsv($out, ['Custo dos prêmios de rifa', Money::format($data['rafflePrizeCostCents'])], ';');
-            fputcsv($out, ['Lucro estimado', Money::format($data['estimatedProfitCents'])], ';');
+            fputcsv($out, ['Lucro estimado (ficha técnica)', Money::format($data['estimatedProfitCents'])], ';');
+            fputcsv($out, ['Compras de insumos/embalagens', Money::format($data['purchasesOutCents'])], ';');
+            fputcsv($out, ['Lucro real (caixa)', Money::format($data['realProfitCents'])], ';');
             fputcsv($out, ['Total a receber', Money::format($data['totalReceivableCents'])], ';');
             fputcsv($out, [], ';');
             fputcsv($out, ['Produtos mais vendidos', 'Quantidade', 'Faturamento'], ';');
@@ -168,6 +171,12 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
         $raffleNetCents = $raffleSalesCents - $rafflePrizeCostCents;
         $estimatedProfitCents = ($ordersWithCostCents - $estimatedCostCents) + $raffleNetCents;
 
+        $purchasesOutCents = (int) IngredientPurchase::query()
+            ->whereBetween('purchased_at', [$rangeStart->toDateString(), $rangeEnd->toDateString()])
+            ->sum('total_paid_cents');
+
+        $realProfitCents = $totalSalesCents - $purchasesOutCents;
+
         $pendingDeposits = Order::query()
             ->with('customer')
             ->where('status', '!=', OrderStatus::Cancelled->value)
@@ -212,6 +221,8 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
             'ordersWithCostCents' => $ordersWithCostCents,
             'estimatedProfitCents' => $estimatedProfitCents,
             'estimatedCostCents' => $estimatedCostCents,
+            'purchasesOutCents' => $purchasesOutCents,
+            'realProfitCents' => $realProfitCents,
             'pendingDeposits' => $pendingDeposits,
             'pendingDepositsCents' => $pendingDepositsCents,
             'pendingBalances' => $pendingBalances,
@@ -270,7 +281,7 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
         </div>
     </div>
 
-    <section class="grid grid-cols-1 divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface md:grid-cols-3 md:divide-x md:divide-y-0">
+    <section class="grid grid-cols-1 divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface md:grid-cols-2 lg:grid-cols-4 md:divide-x md:divide-y-0">
         <div class="p-5">
             <p class="text-xs font-semibold text-bakery-muted">Total em vendas</p>
             <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap text-bakery-accent">{{ $money::format($totalSalesCents) }}</p>
@@ -283,13 +294,23 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
         </div>
 
         <div class="p-5">
+            <p class="text-xs font-semibold text-bakery-muted">Lucro real (caixa)</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap {{ $realProfitCents >= 0 ? 'text-bakery-success' : 'text-bakery-danger' }}">
+                {{ $money::format($realProfitCents) }}
+            </p>
+            <p class="mt-1 text-xs text-bakery-muted tabular-nums">
+                Entrou {{ $money::format($totalSalesCents) }} − saiu {{ $money::format($purchasesOutCents) }} em compras
+            </p>
+        </div>
+
+        <div class="p-5">
             <p class="text-xs font-semibold text-bakery-muted">Lucro estimado (ficha técnica)</p>
             <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap {{ $estimatedProfitCents >= 0 ? 'text-bakery-success' : 'text-bakery-danger' }}">
                 {{ $money::format($estimatedProfitCents) }}
             </p>
             <p class="mt-1 text-xs text-bakery-muted tabular-nums">
                 @if ($estimatedCostCents > 0 || $rafflePrizeCostCents > 0)
-                    Receitas: {{ $money::format($ordersWithCostCents) }} − {{ $money::format($estimatedCostCents) }} de custo@if ($raffleSalesCents > 0) · Rifas: {{ $money::format($raffleSalesCents) }} − {{ $money::format($rafflePrizeCostCents) }} de prêmios@endif
+                    Receitas: {{ $money::format($ordersWithCostCents) }} − {{ $money::format($estimatedCostCents) }}@if ($raffleSalesCents > 0) · Rifas: {{ $money::format($raffleSalesCents) }} − {{ $money::format($rafflePrizeCostCents) }}@endif
                 @else
                     Calculado pelas fichas técnicas cadastradas e rifas do período
                 @endif
