@@ -49,9 +49,15 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
     public function toggleDepositPaid(): void
     {
         $willBePaid = ! $this->order->isDepositPaid();
-        $this->order->update([
+        $updates = [
             'deposit_paid_at' => $willBePaid ? now() : null,
-        ]);
+        ];
+
+        if ($willBePaid && $this->order->status === OrderStatus::Pending) {
+            $updates['status'] = OrderStatus::Confirmed;
+        }
+
+        $this->order->update($updates);
 
         $this->pixTarget = $willBePaid ? 'total' : 'deposit';
         $this->order->refresh()->load(['customer', 'items']);
@@ -133,6 +139,26 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
                 {{ $order->status->label() }}
             </span>
         </div>
+
+        @if ($order->status === OrderStatus::Cancelled)
+            <div class="rounded-xl border border-bakery-danger/30 bg-bakery-danger-soft px-4 py-3 text-sm font-semibold text-bakery-danger">
+                Esta encomenda foi cancelada.
+            </div>
+        @else
+            <div class="flex flex-wrap gap-1.5" aria-label="Etapas da encomenda">
+                @foreach (OrderStatus::pipeline() as $stepStatus)
+                    @php($isCurrent = $order->status === $stepStatus)
+                    <button
+                        type="button"
+                        wire:key="step-{{ $stepStatus->value }}"
+                        wire:click="setStatus('{{ $stepStatus->value }}')"
+                        class="min-h-[38px] rounded-lg px-2.5 text-xs font-semibold transition {{ $isCurrent ? 'bg-bakery-accent text-white' : 'bg-bakery-bg text-bakery-muted hover:bg-bakery-surface-muted hover:text-bakery-ink' }}"
+                    >
+                        {{ $stepStatus->label() }}
+                    </button>
+                @endforeach
+            </div>
+        @endif
 
         <div class="divide-y divide-bakery-border border-y border-bakery-border/80">
             @foreach ($order->items as $item)

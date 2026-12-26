@@ -6,6 +6,7 @@ enum OrderStatus: string
 {
     case Pending = 'pending';
     case Confirmed = 'confirmed';
+    case Preparing = 'preparing';
     case Ready = 'ready';
     case Delivered = 'delivered';
     case Cancelled = 'cancelled';
@@ -15,6 +16,7 @@ enum OrderStatus: string
         return match ($this) {
             self::Pending => 'Pedido',
             self::Confirmed => 'Confirmado',
+            self::Preparing => 'Em preparo',
             self::Ready => 'Pronto',
             self::Delivered => 'Entregue',
             self::Cancelled => 'Cancelado',
@@ -26,7 +28,8 @@ enum OrderStatus: string
         return match ($this) {
             self::Pending => 'bg-bakery-surface-muted text-bakery-muted',
             self::Confirmed => 'bg-bakery-accent-soft text-bakery-accent',
-            self::Ready => 'bg-bakery-warning-soft text-bakery-warning',
+            self::Preparing => 'bg-bakery-warning-soft text-bakery-warning',
+            self::Ready => 'bg-bakery-success-soft text-bakery-success',
             self::Delivered => 'bg-bakery-success-soft text-bakery-success',
             self::Cancelled => 'bg-bakery-danger-soft text-bakery-danger',
         };
@@ -36,10 +39,25 @@ enum OrderStatus: string
     {
         return match ($this) {
             self::Pending => self::Confirmed,
-            self::Confirmed => self::Ready,
+            self::Confirmed => self::Preparing,
+            self::Preparing => self::Ready,
             self::Ready => self::Delivered,
             self::Delivered, self::Cancelled => null,
         };
+    }
+
+    /**
+     * @return array<int, self>
+     */
+    public static function pipeline(): array
+    {
+        return [
+            self::Pending,
+            self::Confirmed,
+            self::Preparing,
+            self::Ready,
+            self::Delivered,
+        ];
     }
 
     /**
@@ -48,8 +66,9 @@ enum OrderStatus: string
     public static function options(): array
     {
         return [
-            self::Pending->value => 'Pedido',
+            self::Pending->value => 'Pedido (aguardando sinal)',
             self::Confirmed->value => 'Confirmado',
+            self::Preparing->value => 'Em preparo',
             self::Ready->value => 'Pronto',
             self::Delivered->value => 'Entregue',
             self::Cancelled->value => 'Cancelado',

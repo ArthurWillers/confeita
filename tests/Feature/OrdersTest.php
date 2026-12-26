@@ -42,18 +42,31 @@ test('can create an order with items and toggle deposit and status', function ()
 
     expect($order->total_cents)->toBe(12000)
         ->and($order->deposit_cents)->toBe(6000)
+        ->and($order->status)->toBe(OrderStatus::Pending)
         ->and($order->items->first()->notes)->toBe('Escrever Parabéns');
 
     Livewire::test('pages::orders.show', ['order' => $order])
         ->assertSee('Cobrar no Pix')
         ->assertSee('Confirmar pedido')
-        ->call('toggleDepositPaid')
-        ->call('advanceStatus');
+        ->call('toggleDepositPaid');
 
     $order->refresh();
 
+    // Marking deposit paid automatically advances Pending -> Confirmed
     expect($order->isDepositPaid())->toBeTrue()
-        ->and($order->status)->toBe(OrderStatus::Ready);
+        ->and($order->status)->toBe(OrderStatus::Confirmed);
+
+    Livewire::test('pages::orders.show', ['order' => $order])
+        ->call('advanceStatus');
+    expect($order->fresh()->status)->toBe(OrderStatus::Preparing);
+
+    Livewire::test('pages::orders.show', ['order' => $order])
+        ->call('advanceStatus');
+    expect($order->fresh()->status)->toBe(OrderStatus::Ready);
+
+    Livewire::test('pages::orders.show', ['order' => $order])
+        ->call('advanceStatus');
+    expect($order->fresh()->status)->toBe(OrderStatus::Delivered);
 });
 
 test('daily capacity checker ignores cancelled orders and flags full day', function () {

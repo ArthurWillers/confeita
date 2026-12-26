@@ -31,7 +31,7 @@ new #[Layout('layouts::app')] #[Title('Nova encomenda')] class extends Component
 
     public bool $deposit_paid = false;
 
-    public string $status = 'confirmed';
+    public string $status = 'pending';
 
     public string $notes = '';
 
@@ -168,6 +168,11 @@ new #[Layout('layouts::app')] #[Title('Nova encomenda')] class extends Component
         $totalCents = $this->totalCents();
         $depositCents = min($totalCents, max(0, Money::parseToCents($this->deposit)));
 
+        $resolvedStatus = $this->status;
+        if ($this->deposit_paid && $depositCents > 0 && $resolvedStatus === OrderStatus::Pending->value) {
+            $resolvedStatus = OrderStatus::Confirmed->value;
+        }
+
         $data = [
             'customer_id' => (int) $this->customer_id,
             'delivery_at' => $deliveryAt,
@@ -175,7 +180,7 @@ new #[Layout('layouts::app')] #[Title('Nova encomenda')] class extends Component
             'delivery_address' => $this->delivery_type === DeliveryType::Delivery->value
                 ? (trim($this->delivery_address) ?: null)
                 : null,
-            'status' => $this->status,
+            'status' => $resolvedStatus,
             'total_cents' => $totalCents,
             'deposit_cents' => $depositCents,
             'deposit_paid_at' => $this->deposit_paid && $depositCents > 0
