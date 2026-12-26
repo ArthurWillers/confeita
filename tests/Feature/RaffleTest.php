@@ -179,3 +179,21 @@ test('formats raffle status and results text for WhatsApp sharing', function () 
         ->toContain('1º prêmio (Panetone trufado)')
         ->toContain('2º prêmio (Pix R$ 100)');
 });
+
+test('reserving with name only opens billing modal immediately and warns when drawing before scheduled date', function () {
+    $service = new RaffleService;
+    $raffle = $service->createRaffle('Pix R$ 150', 1000, 10, today()->addDays(5)->toDateString());
+
+    Livewire::test('pages::raffles.show', ['raffle' => $raffle])
+        ->call('tapNumber', 3)
+        ->call('openReserveModal', false)
+        ->set('buyer_name', 'Marcos')
+        ->set('buyer_phone', '')
+        ->call('confirmReservation')
+        ->assertHasNoErrors()
+        ->assertSet('showTicketModal', true)
+        ->assertSeeText('Pix pendente: R$ 10,00')
+        ->assertSeeText('Copiar mensagem de cobrança')
+        ->set('showDrawModal', true)
+        ->assertSeeText('Você está sorteando antes da data combinada.');
+});

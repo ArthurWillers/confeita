@@ -105,11 +105,13 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
     {
         $this->validate([
             'buyer_name' => ['required', 'string', 'max:120'],
-            'buyer_phone' => ['required', 'string', 'max:30'],
+            'buyer_phone' => ['nullable', 'string', 'max:30'],
         ], [
             'buyer_name.required' => 'Escreva o nome de quem comprou.',
-            'buyer_phone.required' => 'Escreva o WhatsApp.',
         ]);
+
+        $firstNumber = $this->selectedNumbers[0] ?? null;
+        $wasPaid = $this->mark_paid_now;
 
         try {
             $service->reserveTickets(
@@ -118,7 +120,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                 buyerName: $this->buyer_name,
                 buyerPhone: $this->buyer_phone,
                 customerId: $this->customer_id !== '' ? (int) $this->customer_id : null,
-                markPaid: $this->mark_paid_now,
+                markPaid: $wasPaid,
             );
         } catch (\DomainException $e) {
             $this->actionError = $e->getMessage();
@@ -128,7 +130,16 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
 
         $this->reset(['selectedNumbers', 'showReserveModal', 'buyer_name', 'buyer_phone', 'customer_id', 'mark_paid_now', 'actionError']);
         $this->raffle->refresh();
-        session()->flash('status', 'Números registrados!');
+
+        if (! $wasPaid && $firstNumber !== null) {
+            $ticket = $this->raffle->tickets()->where('number', $firstNumber)->first();
+            if ($ticket !== null) {
+                $this->activeTicketId = $ticket->id;
+                $this->showTicketModal = true;
+            }
+        }
+
+        session()->flash('status', $wasPaid ? 'Números marcados como pagos!' : 'Números reservados! Envie a cobrança abaixo.');
     }
 
     public function markActivePaid(RaffleService $service): void
@@ -153,12 +164,12 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
     public function markAllActiveBuyerPaid(RaffleService $service): void
     {
         $ticket = $this->activeTicketId ? RaffleTicket::query()->find($this->activeTicketId) : null;
-        if ($ticket === null || ! filled($ticket->buyer_phone)) {
+        if ($ticket === null) {
             return;
         }
 
         try {
-            $count = $service->markAllBuyerTicketsPaid($this->raffle, $ticket->buyer_phone);
+            $count = $service->markAllBuyerTicketsPaid($this->raffle, $ticket->buyer_phone, $ticket->buyer_name);
         } catch (\DomainException $e) {
             $this->actionError = $e->getMessage();
 
@@ -224,11 +235,21 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
         $buyerPixCode = '';
         $buyerPixQr = '';
         $buyerWaUrl = '';
+        $buyerWaMessage = '';
 
-        if ($activeTicket !== null && filled($activeTicket->buyer_phone)) {
-            $buyerTickets = $tickets->filter(
-                fn (RaffleTicket $t): bool => $t->status !== RaffleTicketStatus::Available && $t->buyer_phone === $activeTicket->buyer_phone,
-            );
+        if ($activeTicket !== null && filled($activeTicket->buyer_name)) {
+            $hasPhone = filled($activeTicket->buyer_phone);
+            $buyerTickets = $tickets->filter(function (RaffleTicket $t) use ($activeTicket, $hasPhone): bool {
+                if ($t->status === RaffleTicketStatus::Available) {
+                    return false;
+                }
+
+                if ($hasPhone) {
+                    return $t->buyer_phone === $activeTicket->buyer_phone;
+                }
+
+                return ! filled($t->buyer_phone) && $t->buyer_name === $activeTicket->buyer_name;
+            });
             $unpaidTickets = $buyerTickets->where('status', RaffleTicketStatus::Reserved);
             $buyerUnpaidCount = $unpaidTickets->count();
             $buyerNumbers = $buyerTickets->pluck('number')->all();
@@ -246,17 +267,18 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                 $buyerPixQr = $pix->qrSvgDataUri($buyerPixCode);
             }
 
-            $buyerWaUrl = $wa->url(
-                $activeTicket->buyer_phone,
-                $wa->raffleConfirmation(
-                    raffleTitle: $this->raffle->title,
-                    buyerName: $activeTicket->buyer_name ?? 'Cliente',
-                    numbers: $buyerNumbers,
-                    totalCents: $buyerTotalCents,
-                    isPaid: $unpaidTickets->isEmpty(),
-                    pixCode: $buyerPixCode !== '' ? $buyerPixCode : null,
-                ),
+            $buyerWaMessage = $wa->raffleConfirmation(
+                raffleTitle: $this->raffle->title,
+                buyerName: $activeTicket->buyer_name ?? 'Cliente',
+                numbers: $buyerNumbers,
+                totalCents: $buyerTotalCents,
+                isPaid: $unpaidTickets->isEmpty(),
+                pixCode: $buyerPixCode !== '' ? $buyerPixCode : null,
             );
+
+            if ($hasPhone) {
+                $buyerWaUrl = $wa->url((string) $activeTicket->buyer_phone, $buyerWaMessage);
+            }
         }
 
         $winnerWaUrl = $this->raffle->isDrawn() && filled($this->raffle->winner_phone)
@@ -305,6 +327,8 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             'buyerPixCode' => $buyerPixCode,
             'buyerPixQr' => $buyerPixQr,
             'buyerWaUrl' => $buyerWaUrl,
+            'buyerWaMessage' => $buyerWaMessage,
+            'isBeforeDrawDate' => $this->raffle->draw_date->isFuture(),
             'winnerWaUrl' => $winnerWaUrl,
             'customerOptions' => Customer::query()->orderBy('name')->pluck('name', 'id')->all(),
             'money' => Money::class,
@@ -495,11 +519,13 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             @endif
 
             <flux:input wire:model="buyer_name" label="Nome de quem pegou" required />
-            <flux:input wire:model="buyer_phone" label="WhatsApp" type="tel" inputmode="tel" required />
+            <flux:input wire:model="buyer_phone" label="WhatsApp (opcional)" type="tel" inputmode="tel" placeholder="(11) 99999-8888" />
 
             <div class="flex gap-3">
                 <flux:button type="button" wire:click="$set('showReserveModal', false)" class="flex-1">Cancelar</flux:button>
-                <flux:button type="submit" variant="primary" class="flex-1 !bg-bakery-accent !text-white font-semibold">Confirmar</flux:button>
+                <flux:button type="submit" variant="primary" class="flex-1 !bg-bakery-accent !text-white font-semibold">
+                    {{ $mark_paid_now ? 'Salvar como pago' : 'Reservar e cobrar' }}
+                </flux:button>
             </div>
         </form>
     </flux:modal>
@@ -544,8 +570,19 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                     @if ($buyerWaUrl !== '')
                         <a href="{{ $buyerWaUrl }}" target="_blank" rel="noopener noreferrer" class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-bakery-border bg-bakery-bg px-4 text-base font-semibold text-bakery-ink">
                             <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-5 text-bakery-success" />
-                            Enviar mensagem no WhatsApp
+                            Enviar cobrança no WhatsApp
                         </a>
+                    @elseif ($buyerWaMessage !== '')
+                        <div x-data="{ copiedMsg: false }">
+                            <button
+                                type="button"
+                                x-on:click="navigator.clipboard?.writeText(@js($buyerWaMessage)); copiedMsg = true; setTimeout(() => copiedMsg = false, 2000)"
+                                class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-bakery-border bg-bakery-bg px-4 text-base font-semibold text-bakery-ink"
+                            >
+                                <flux:icon.clipboard-document-check variant="solid" class="size-5 text-bakery-accent" />
+                                <span x-text="copiedMsg ? 'Mensagem copiada!' : 'Copiar mensagem de cobrança'">Copiar mensagem de cobrança</span>
+                            </button>
+                        </div>
                     @endif
 
                     @if (! $raffle->isDrawn())
@@ -564,6 +601,12 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
         @endphp
         <div class="flex flex-col gap-4">
             <h2 class="text-xl font-bold text-bakery-ink">Confirmar sorteio</h2>
+
+            @if ($isBeforeDrawDate)
+                <div role="alert" class="rounded-xl border border-bakery-warning/40 bg-bakery-warning-soft p-3.5 text-sm font-semibold text-bakery-warning">
+                    Atenção: a data marcada para o sorteio é {{ $raffle->draw_date->format('d/m/Y') }}. Você está sorteando antes da data combinada.
+                </div>
+            @endif
 
             <div class="rounded-xl border border-bakery-border bg-bakery-bg p-4 text-sm text-bakery-ink">
                 @if ($availableCount > 0)

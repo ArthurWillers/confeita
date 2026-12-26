@@ -80,7 +80,7 @@ class RaffleService
         Raffle $raffle,
         array $numbers,
         string $buyerName,
-        string $buyerPhone,
+        string $buyerPhone = '',
         ?int $customerId = null,
         bool $markPaid = false,
     ): void {
@@ -151,24 +151,34 @@ class RaffleService
         });
     }
 
-    public function markAllBuyerTicketsPaid(Raffle $raffle, string $buyerPhone): int
+    public function markAllBuyerTicketsPaid(Raffle $raffle, ?string $buyerPhone, ?string $buyerName = null): int
     {
-        return DB::transaction(function () use ($raffle, $buyerPhone): int {
+        return DB::transaction(function () use ($raffle, $buyerPhone, $buyerName): int {
             $freshRaffle = Raffle::query()->lockForUpdate()->findOrFail($raffle->id);
 
             if ($freshRaffle->isDrawn()) {
                 throw new DomainException('Esta rifa já foi sorteada.');
             }
 
-            return RaffleTicket::query()
+            $query = RaffleTicket::query()
                 ->where('raffle_id', $freshRaffle->id)
-                ->where('status', RaffleTicketStatus::Reserved->value)
-                ->where('buyer_phone', $buyerPhone)
-                ->update([
-                    'status' => RaffleTicketStatus::Paid->value,
-                    'paid_at' => now(),
-                    'updated_at' => now(),
-                ]);
+                ->where('status', RaffleTicketStatus::Reserved->value);
+
+            if (filled($buyerPhone)) {
+                $query->where('buyer_phone', $buyerPhone);
+            } elseif (filled($buyerName)) {
+                $query->where('buyer_name', $buyerName)->where(function ($q): void {
+                    $q->whereNull('buyer_phone')->orWhere('buyer_phone', '');
+                });
+            } else {
+                return 0;
+            }
+
+            return $query->update([
+                'status' => RaffleTicketStatus::Paid->value,
+                'paid_at' => now(),
+                'updated_at' => now(),
+            ]);
         });
     }
 
