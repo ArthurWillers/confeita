@@ -37,6 +37,8 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
 
     public bool $showDrawModal = false;
 
+    public bool $includeReservedInDraw = false;
+
     public string $actionError = '';
 
     public function mount(Raffle $raffle): void
@@ -190,7 +192,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
     public function confirmDraw(RaffleService $service): void
     {
         try {
-            $winner = $service->draw($this->raffle);
+            $winner = $service->draw($this->raffle, includeReserved: $this->includeReservedInDraw);
         } catch (\DomainException $e) {
             $this->actionError = $e->getMessage();
             $this->showDrawModal = false;
@@ -199,6 +201,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
         }
 
         $this->showDrawModal = false;
+        $this->includeReservedInDraw = false;
         $this->raffle->refresh();
         session()->flash('status', "Sorteado! Ganhador: número {$winner->formattedNumber()} ({$winner->buyer_name}).");
     }
@@ -208,6 +211,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
         $tickets = $this->raffle->tickets()->get();
         $paidCount = $tickets->where('status', RaffleTicketStatus::Paid)->count();
         $reservedCount = $tickets->where('status', RaffleTicketStatus::Reserved)->count();
+        $availableCount = $tickets->where('status', RaffleTicketStatus::Available)->count();
         $soldCount = $paidCount + $reservedCount;
         $collectedCents = $paidCount * $this->raffle->ticket_price_cents;
         $pendingCents = $reservedCount * $this->raffle->ticket_price_cents;
@@ -285,6 +289,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             'prizeWinnerWaUrls' => $prizeWinnerWaUrls,
             'paidCount' => $paidCount,
             'reservedCount' => $reservedCount,
+            'availableCount' => $availableCount,
             'soldCount' => $soldCount,
             'collectedCents' => $collectedCents,
             'pendingCents' => $pendingCents,
@@ -536,15 +541,45 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
     </flux:modal>
 
     <flux:modal wire:model="showDrawModal" class="w-full max-w-md">
+        @php
+            $eligibleCount = $includeReservedInDraw ? ($paidCount + $reservedCount) : $paidCount;
+        @endphp
         <div class="flex flex-col gap-4">
             <h2 class="text-xl font-bold text-bakery-ink">Confirmar sorteio</h2>
-            <p class="text-base text-bakery-muted">
-                O sorteio escolhe um ganhador apenas entre os <strong>{{ $paidCount }} números pagos</strong>. Depois de sortear, o resultado fica gravado e não pode ser desfeito.
-            </p>
+
+            <div class="rounded-xl border border-bakery-border bg-bakery-bg p-4 text-sm text-bakery-ink">
+                @if ($availableCount > 0)
+                    <p class="font-semibold tabular-nums">
+                        {{ $availableCount }} {{ $availableCount === 1 ? 'número livre será ignorado' : 'números livres serão ignorados' }}; sorteio entre {{ $eligibleCount === 1 ? 'o 1 número' : 'os '.$eligibleCount.' números' }} {{ $includeReservedInDraw ? 'pagos e reservados' : 'pagos' }}.
+                    </p>
+                @else
+                    <p class="font-semibold tabular-nums">
+                        Sorteio entre {{ $eligibleCount === 1 ? 'o 1 número' : 'os '.$eligibleCount.' números' }} {{ $includeReservedInDraw ? 'pagos e reservados' : 'pagos' }}.
+                    </p>
+                @endif
+                <p class="mt-1 text-bakery-muted">
+                    Depois de sortear, o resultado fica gravado e não pode ser desfeito.
+                </p>
+            </div>
+
+            @if ($reservedCount > 0)
+                <div class="rounded-xl border border-bakery-warning/40 bg-bakery-warning-soft p-3.5 text-sm text-bakery-warning">
+                    <p class="font-semibold tabular-nums">
+                        {{ $reservedCount }} {{ $reservedCount === 1 ? 'número reservado ainda não foi pago' : 'números reservados ainda não foram pagos' }} (por padrão ficam fora).
+                    </p>
+                    <div class="mt-2.5">
+                        <flux:checkbox
+                            wire:model.live="includeReservedInDraw"
+                            label="Incluir reservados não pagos neste sorteio"
+                        />
+                    </div>
+                </div>
+            @endif
+
             <div class="flex gap-3">
                 <flux:button type="button" wire:click="$set('showDrawModal', false)" class="flex-1">Cancelar</flux:button>
                 <flux:button type="button" wire:click="confirmDraw" variant="primary" class="flex-1 !bg-bakery-accent !text-white font-semibold">
-                    Sortear agora
+                    Realizar sorteio
                 </flux:button>
             </div>
         </div>

@@ -124,3 +124,23 @@ test('multi-prize raffle can allow repeat winners when enabled', function () {
         ->and($prizes->pluck('winner_number')->unique()->count())->toBe(2)
         ->and($prizes->pluck('winner_name')->unique()->all())->toBe(['Carlos']);
 });
+
+test('draw modal explicitly states ignored free numbers and lets user decide on reserved unpaid numbers', function () {
+    $service = new RaffleService;
+    $raffle = $service->createRaffle('Rifa parcial', 1000, 10, today()->toDateString());
+    $service->reserveTickets($raffle, [1, 2, 3], 'Carlos', '11911110001', markPaid: true);
+    $service->reserveTickets($raffle, [4], 'Bruno', '11911110002', markPaid: false);
+
+    // 6 free, 3 paid, 1 reserved
+    Livewire::test('pages::raffles.show', ['raffle' => $raffle])
+        ->set('showDrawModal', true)
+        ->assertSeeText('6 números livres serão ignorados; sorteio entre os 3 números pagos.')
+        ->assertSeeText('1 número reservado ainda não foi pago (por padrão ficam fora).')
+        ->set('includeReservedInDraw', true)
+        ->assertSeeText('6 números livres serão ignorados; sorteio entre os 4 números pagos e reservados.')
+        ->call('confirmDraw');
+
+    $raffle->refresh();
+    expect($raffle->status)->toBe(RaffleStatus::Drawn)
+        ->and([1, 2, 3, 4])->toContain($raffle->winner_number);
+});
