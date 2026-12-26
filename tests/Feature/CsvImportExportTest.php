@@ -120,3 +120,20 @@ test('csv detects duplicates inside the same file, across reimports, and matches
 
     expect(Product::query()->where('name', 'Bolo de fubá')->firstOrFail()->ingredients()->count())->toBe(1);
 });
+
+test('csv page shows immediate success feedback, clears errors on tab change, and uses pt-BR file input', function () {
+    $csv = "nome;whatsapp;observacoes;aniversario\nPaula Mendes;11977770001;;";
+
+    Livewire::test('pages::data.index')
+        ->assertSeeText('Escolher arquivo .csv')
+        ->assertSeeText('Nenhum arquivo selecionado')
+        ->call('analyzeCsv')
+        ->assertHasErrors(['pastedCsv'])
+        ->set('type', 'ingredients')
+        ->assertHasNoErrors()
+        ->set('type', 'customers')
+        ->set('pastedCsv', $csv)
+        ->call('analyzeCsv')
+        ->call('confirmImport')
+        ->assertSeeText('Importação concluída: 1 cadastrado(s).');
+});

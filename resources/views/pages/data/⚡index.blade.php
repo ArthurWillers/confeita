@@ -22,6 +22,8 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
 
     public bool $updateDuplicates = false;
 
+    public string $feedbackMessage = '';
+
     /** @var array{rows: array<int, array<string, mixed>>, valid_count: int, duplicate_count: int, error_count: int}|null */
     public ?array $preview = null;
 
@@ -37,12 +39,16 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
         $this->preview = null;
         $this->csvFile = null;
         $this->pastedCsv = '';
+        $this->updateDuplicates = false;
+        $this->feedbackMessage = '';
+        $this->resetValidation();
     }
 
     public function downloadTemplate(CsvCatalogService $service): StreamedResponse
     {
         $csv = $service->templateCsv($this->type);
         $filename = "modelo-{$this->type}-confeita.csv";
+        $this->feedbackMessage = "Modelo {$filename} baixado.";
 
         return response()->streamDownload(function () use ($csv): void {
             echo $csv;
@@ -53,6 +59,7 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
     {
         $csv = $service->exportCsv($this->type);
         $filename = "exportacao-{$this->type}-".now('America/Sao_Paulo')->format('Y-m-d').'.csv';
+        $this->feedbackMessage = "Backup {$filename} exportado.";
 
         return response()->streamDownload(function () use ($csv): void {
             echo $csv;
@@ -61,6 +68,8 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
 
     public function analyzeCsv(CsvCatalogService $service): void
     {
+        $this->resetValidation();
+        $this->feedbackMessage = '';
         $content = '';
         if ($this->csvFile !== null) {
             $this->validate(['csvFile' => ['file', 'max:2048']]);
@@ -103,7 +112,7 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
             $parts[] = "{$result['skipped']} ignorado(s)";
         }
 
-        session()->flash('status', 'Importação concluída: '.($parts !== [] ? implode(', ', $parts) : 'nenhuma alteração').'.');
+        $this->feedbackMessage = 'Importação concluída: '.($parts !== [] ? implode(', ', $parts) : 'nenhuma alteração').'.';
     }
 
     public function clearPreview(): void
@@ -127,6 +136,18 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
             Baixe o modelo, organize seus cadernos em CSV e confira a prévia linha por linha antes de salvar.
         </p>
     </div>
+
+    @if ($feedbackMessage !== '')
+        <div role="status" class="flex items-center justify-between gap-3 rounded-xl border border-bakery-success/30 bg-bakery-success-soft px-4 py-3 text-sm font-semibold text-bakery-success">
+            <span class="flex items-center gap-2">
+                <flux:icon.check-circle variant="solid" class="size-5 shrink-0" />
+                <span>{{ $feedbackMessage }}</span>
+            </span>
+            <button type="button" wire:click="$set('feedbackMessage', '')" aria-label="Fechar aviso" class="text-bakery-success/80 hover:text-bakery-success">
+                <flux:icon.x-mark variant="solid" class="size-4" />
+            </button>
+        </div>
+    @endif
 
     <div class="flex flex-wrap gap-2">
         @foreach ($typeLabels as $key => $label)
@@ -165,14 +186,29 @@ new #[Layout('layouts::app')] #[Title('Importar e exportar CSV')] class extends 
         <h2 class="text-base font-bold text-bakery-ink">Importar {{ mb_strtolower($typeLabels[$type]) }}</h2>
 
         <div class="flex flex-col gap-2">
-            <label for="csv-upload" class="text-sm font-semibold text-bakery-ink">Enviar arquivo .csv</label>
+            <span class="text-sm font-semibold text-bakery-ink">Enviar arquivo .csv</span>
+            <div class="flex flex-wrap items-center gap-3">
+                <label
+                    for="csv-upload"
+                    class="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-bakery-input-border bg-bakery-bg px-4 text-sm font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
+                >
+                    <flux:icon.arrow-up-tray variant="solid" class="size-4 text-bakery-accent" />
+                    Escolher arquivo .csv
+                </label>
+                <span class="text-sm text-bakery-muted">
+                    {{ $csvFile ? $csvFile->getClientOriginalName() : 'Nenhum arquivo selecionado' }}
+                </span>
+            </div>
             <input
                 id="csv-upload"
                 type="file"
                 wire:model="csvFile"
                 accept=".csv,text/csv,text/plain"
-                class="block w-full rounded-xl border border-bakery-input-border bg-bakery-bg p-2.5 text-sm text-bakery-ink"
+                class="sr-only"
             />
+            @error('csvFile')
+                <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $message }}</p>
+            @enderror
         </div>
 
         <flux:textarea
