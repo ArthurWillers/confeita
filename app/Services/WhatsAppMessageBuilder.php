@@ -3,9 +3,14 @@
 namespace App\Services;
 
 use App\Enums\DeliveryType;
+use App\Enums\RaffleTicketStatus;
 use App\Models\BakerySetting;
 use App\Models\Order;
+use App\Models\Raffle;
+use App\Models\RafflePrize;
+use App\Models\RaffleTicket;
 use App\Support\Money;
+use Illuminate\Support\Collection;
 
 class WhatsAppMessageBuilder
 {
@@ -106,5 +111,82 @@ class WhatsAppMessageBuilder
         $formatted = str_pad((string) $winnerNumber, 2, '0', STR_PAD_LEFT);
 
         return "Parabéns, {$winnerName}! Você ganhou a rifa \"{$raffleTitle}\" com o número {$formatted}! Me chama aqui para combinarmos a entrega do prêmio.";
+    }
+
+    /**
+     * @param  Collection<int, RaffleTicket>  $tickets
+     * @param  Collection<int, RafflePrize>  $prizes
+     */
+    public function raffleStatusPost(Raffle $raffle, Collection $tickets, Collection $prizes, string $pixKey = ''): string
+    {
+        $lines = ["*{$raffle->title}*"];
+
+        if ($prizes->count() > 1) {
+            $lines[] = '';
+            $lines[] = '*Prêmios:*';
+            foreach ($prizes as $prize) {
+                $lines[] = "{$prize->position}º {$prize->description}";
+            }
+        } elseif ($prizes->count() === 1) {
+            $firstPrize = $prizes->first();
+            if ($firstPrize !== null && $firstPrize->description !== $raffle->title) {
+                $lines[] = "Prêmio: {$firstPrize->description}";
+            }
+        }
+
+        $lines[] = '';
+        $lines[] = 'Valor: '.Money::format($raffle->ticket_price_cents).' por número';
+        $lines[] = 'Sorteio: '.$raffle->draw_date->format('d/m/Y');
+
+        $availableCount = $tickets->where('status', RaffleTicketStatus::Available)->count();
+        $lines[] = "Números livres: {$availableCount} de {$raffle->total_numbers}";
+        $lines[] = '';
+
+        $chunks = $tickets->chunk(5);
+        foreach ($chunks as $chunk) {
+            $row = $chunk->map(function (RaffleTicket $ticket): string {
+                $num = $ticket->formattedNumber();
+
+                return $ticket->status === RaffleTicketStatus::Available ? $num : "~{$num}~";
+            })->implode('  ');
+            $lines[] = $row;
+        }
+
+        $lines[] = '';
+        $lines[] = 'Livres: número normal | Ocupados: ~riscado~';
+
+        if (trim($pixKey) !== '') {
+            $lines[] = 'Chave Pix: '.trim($pixKey);
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param  Collection<int, RafflePrize>  $prizes
+     */
+    public function raffleResultsPost(Raffle $raffle, Collection $prizes): string
+    {
+        $lines = ["*Resultado da rifa: {$raffle->title}*"];
+
+        if ($raffle->drawn_at !== null) {
+            $lines[] = 'Sorteio realizado em '.$raffle->drawn_at->format('d/m/Y \à\s H:i');
+        }
+
+        $lines[] = '';
+
+        if ($prizes->isNotEmpty()) {
+            foreach ($prizes as $prize) {
+                $lines[] = "{$prize->position}º prêmio ({$prize->description}): nº {$prize->formattedWinnerNumber()} - {$prize->winner_name}";
+            }
+        } elseif ($raffle->winner_number !== null) {
+            $num = str_pad((string) $raffle->winner_number, 2, '0', STR_PAD_LEFT);
+            $lines[] = "Ganhador: nº {$num} - {$raffle->winner_name}";
+        }
+
+        $lines[] = '';
+        $lines[] = 'Obrigado a todos que participaram!';
+
+        return implode("\n", $lines);
     }
 }

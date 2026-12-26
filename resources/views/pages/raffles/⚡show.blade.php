@@ -282,11 +282,16 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             }
         }
 
+        $raffleShareText = $this->raffle->isDrawn()
+            ? $wa->raffleResultsPost($this->raffle, $prizes)
+            : $wa->raffleStatusPost($this->raffle, $tickets, $prizes, $setting->pix_key);
+
         return [
             'tickets' => $tickets,
             'prizes' => $prizes,
             'winnerNumbers' => $winnerNumbers,
             'prizeWinnerWaUrls' => $prizeWinnerWaUrls,
+            'raffleShareText' => $raffleShareText,
             'paidCount' => $paidCount,
             'reservedCount' => $reservedCount,
             'availableCount' => $availableCount,
@@ -399,6 +404,19 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                 <p class="text-bakery-muted">Arrecadado</p>
                 <p class="text-lg font-bold tabular-nums text-bakery-success">{{ $money::format($collectedCents) }}</p>
             </div>
+        </div>
+
+        <div class="mt-4" x-data="{ copied: false }">
+            <button
+                type="button"
+                x-on:click="navigator.clipboard?.writeText(@js($raffleShareText)); copied = true; setTimeout(() => copied = false, 2200)"
+                class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-bakery-border bg-bakery-bg px-4 text-sm font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
+            >
+                <flux:icon.clipboard-document-check variant="solid" class="size-5 text-bakery-accent" />
+                <span x-text="copied ? 'Texto copiado para colar no WhatsApp!' : @js($raffle->isDrawn() ? 'Copiar resultado para WhatsApp' : 'Copiar rifa para WhatsApp')">
+                    {{ $raffle->isDrawn() ? 'Copiar resultado para WhatsApp' : 'Copiar rifa para WhatsApp' }}
+                </span>
+            </button>
         </div>
     </section>
 

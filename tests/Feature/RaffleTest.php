@@ -5,6 +5,7 @@ use App\Enums\RaffleTicketStatus;
 use App\Models\BakerySetting;
 use App\Models\User;
 use App\Services\RaffleService;
+use App\Services\WhatsAppMessageBuilder;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -143,4 +144,38 @@ test('draw modal explicitly states ignored free numbers and lets user decide on 
     $raffle->refresh();
     expect($raffle->status)->toBe(RaffleStatus::Drawn)
         ->and([1, 2, 3, 4])->toContain($raffle->winner_number);
+});
+
+test('formats raffle status and results text for WhatsApp sharing', function () {
+    $service = new RaffleService;
+    $raffle = $service->createRaffle(
+        title: 'Rifa de Natal',
+        ticketPriceCents: 1500,
+        totalNumbers: 5,
+        drawDate: '2026-12-24',
+        prizes: ['Panetone trufado', 'Pix R$ 100'],
+    );
+    $service->reserveTickets($raffle, [2], 'Carlos', '11911110001', markPaid: true);
+    $service->reserveTickets($raffle, [4], 'Bruno', '11911110002', markPaid: true);
+
+    $builder = new WhatsAppMessageBuilder;
+    $statusText = $builder->raffleStatusPost($raffle, $raffle->tickets()->get(), $raffle->prizes()->get(), '+5511999998888');
+
+    expect($statusText)
+        ->toContain('*Rifa de Natal*')
+        ->toContain('1º Panetone trufado')
+        ->toContain('2º Pix R$ 100')
+        ->toContain('R$ 15,00 por número')
+        ->toContain('01  ~02~  03  ~04~  05')
+        ->toContain('Chave Pix: +5511999998888');
+
+    $service->draw($raffle);
+    $raffle->refresh();
+
+    $resultText = $builder->raffleResultsPost($raffle, $raffle->prizes()->get());
+
+    expect($resultText)
+        ->toContain('*Resultado da rifa: Rifa de Natal*')
+        ->toContain('1º prêmio (Panetone trufado)')
+        ->toContain('2º prêmio (Pix R$ 100)');
 });
