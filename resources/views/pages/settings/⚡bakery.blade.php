@@ -162,9 +162,27 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
             $this->pix_city,
         );
 
+        $isPixRecipientValid = PixKeyValidator::isRealName($recipientSource);
+        $isPixCityValid = PixKeyValidator::isRealCity($this->pix_city);
+        $parsedPix = PixKeyValidator::parse($this->pix_key);
+        $pixPreviewIssues = [];
+        if (trim($this->pix_key) !== '') {
+            if (! $isPixRecipientValid) {
+                $pixPreviewIssues[] = 'Nome do recebedor inválido';
+            }
+            if ($parsedPix === null) {
+                $pixPreviewIssues[] = 'Chave Pix em formato inválido';
+            }
+            if (! $isPixCityValid) {
+                $pixPreviewIssues[] = 'Cidade inválida (não use "Brasil")';
+            }
+        }
+
         return [
             'liveFieldErrors' => $liveFieldErrors,
-            'parsedPix' => PixKeyValidator::parse($this->pix_key),
+            'parsedPix' => $parsedPix,
+            'isPixPreviewValid' => trim($this->pix_key) !== '' && $pixPreviewIssues === [],
+            'pixPreviewIssues' => $pixPreviewIssues,
             'pixRecipientPreview' => PixKeyValidator::previewMerchantName($recipientSource),
             'pixCityPreview' => PixKeyValidator::previewCity($this->pix_city),
         ];
@@ -227,33 +245,47 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
         </div>
 
         @if (trim($pix_key) !== '')
-            <div class="rounded-xl border border-bakery-border bg-bakery-bg p-4">
-                <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">
-                    Como aparece para quem paga o Pix
-                </p>
-                <dl class="mt-2.5 grid grid-cols-1 gap-1.5 text-sm sm:grid-cols-2">
-                    <div>
-                        <dt class="text-xs text-bakery-muted">Recebedor</dt>
-                        <dd class="font-bold text-bakery-ink">{{ $pixRecipientPreview }}</dd>
+            @if (! $isPixPreviewValid)
+                <div role="alert" class="rounded-xl border border-bakery-danger/40 bg-bakery-danger-soft/50 p-4">
+                    <p class="text-xs font-bold text-bakery-danger">
+                        Pix incompleto ou inválido. Corrija antes de cobrar:
+                    </p>
+                    <ul class="mt-1.5 list-disc pl-5 text-xs font-medium text-bakery-danger">
+                        @foreach ($pixPreviewIssues as $issue)
+                            <li>{{ $issue }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @else
+                <div class="rounded-xl border border-bakery-success/30 bg-bakery-success-soft/50 p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">
+                            Como aparece para quem paga o Pix
+                        </p>
+                        <span class="rounded-full bg-bakery-success-soft px-2.5 py-0.5 text-[11px] font-bold text-bakery-success">
+                            Pronto para gerar QR Code
+                        </span>
                     </div>
-                    <div>
-                        <dt class="text-xs text-bakery-muted">Cidade</dt>
-                        <dd class="font-bold {{ $pixCityPreview !== '' ? 'text-bakery-ink' : 'text-bakery-danger' }}">
-                            {{ $pixCityPreview !== '' ? $pixCityPreview : 'Informe sua cidade' }}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs text-bakery-muted">Chave ({{ $parsedPix['label'] ?? 'Formato inválido' }})</dt>
-                        <dd class="font-semibold break-all {{ $parsedPix ? 'text-bakery-success' : 'text-bakery-danger' }}">
-                            {{ $parsedPix['normalized'] ?? $pix_key }}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs text-bakery-muted">Exemplo de valor</dt>
-                        <dd class="font-bold tabular-nums text-bakery-ink">R$ 50,00</dd>
-                    </div>
-                </dl>
-            </div>
+                    <dl class="mt-2.5 grid grid-cols-1 gap-1.5 text-sm sm:grid-cols-2">
+                        <div>
+                            <dt class="text-xs text-bakery-muted">Recebedor</dt>
+                            <dd class="font-bold text-bakery-ink">{{ $pixRecipientPreview }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-bakery-muted">Cidade</dt>
+                            <dd class="font-bold text-bakery-ink">{{ $pixCityPreview }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-bakery-muted">Chave ({{ $parsedPix['label'] }})</dt>
+                            <dd class="font-semibold break-all text-bakery-success">{{ $parsedPix['normalized'] }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-bakery-muted">Exemplo de valor</dt>
+                            <dd class="font-bold tabular-nums text-bakery-ink">R$ 50,00</dd>
+                        </div>
+                    </dl>
+                </div>
+            @endif
         @endif
 
         <div class="grid grid-cols-2 gap-3">

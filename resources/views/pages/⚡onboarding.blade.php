@@ -459,18 +459,43 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
                 />
 
                 @if (trim($pix_key) !== '')
-                    <div class="rounded-xl border border-bakery-border bg-bakery-bg p-3.5 text-sm">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">Prévia para quem paga</p>
-                        <p class="mt-1.5 font-bold text-bakery-ink">
-                            {{ \App\Support\PixKeyValidator::previewMerchantName(trim($pix_recipient) !== '' ? $pix_recipient : $bakery_name) }}
-                            @if (\App\Support\PixKeyValidator::previewCity($pix_city) !== '')
+                    <?php
+                        $onbRecipientSource = trim($pix_recipient) !== '' ? $pix_recipient : $bakery_name;
+                        $onbIssues = [];
+                        if (! \App\Support\PixKeyValidator::isRealName($onbRecipientSource)) {
+                            $onbIssues[] = 'Nome do recebedor inválido';
+                        }
+                        if ($parsedPix === null) {
+                            $onbIssues[] = 'Chave Pix em formato inválido';
+                        }
+                        if (! \App\Support\PixKeyValidator::isRealCity($pix_city)) {
+                            $onbIssues[] = 'Cidade inválida (não use "Brasil")';
+                        }
+                    ?>
+                    @if ($onbIssues !== [])
+                        <div role="alert" class="rounded-xl border border-bakery-danger/40 bg-bakery-danger-soft/50 p-3.5 text-xs text-bakery-danger">
+                            <p class="font-bold">Pix incompleto ou inválido. Corrija antes de continuar:</p>
+                            <ul class="mt-1 list-disc pl-4">
+                                @foreach ($onbIssues as $issue)
+                                    <li>{{ $issue }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @else
+                        <div class="rounded-xl border border-bakery-success/30 bg-bakery-success-soft/50 p-3.5 text-sm">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <p class="text-xs font-semibold uppercase tracking-wide text-bakery-muted">Prévia para quem paga</p>
+                                <span class="rounded-full bg-bakery-success-soft px-2 py-0.5 text-[11px] font-bold text-bakery-success">Pronto para gerar QR Code</span>
+                            </div>
+                            <p class="mt-1.5 font-bold text-bakery-ink">
+                                {{ \App\Support\PixKeyValidator::previewMerchantName($onbRecipientSource) }}
                                 · {{ \App\Support\PixKeyValidator::previewCity($pix_city) }}
-                            @endif
-                        </p>
-                        <p class="mt-0.5 text-xs {{ $parsedPix ? 'text-bakery-success' : 'text-bakery-danger' }}">
-                            {{ $parsedPix ? $parsedPix['label'].': '.$parsedPix['normalized'] : \App\Support\PixKeyValidator::errorMessage($pix_key) }}
-                        </p>
-                    </div>
+                            </p>
+                            <p class="mt-0.5 text-xs text-bakery-success">
+                                {{ $parsedPix['label'] }}: {{ $parsedPix['normalized'] }}
+                            </p>
+                        </div>
+                    @endif
                 @endif
             </div>
         @elseif ($step === 5)

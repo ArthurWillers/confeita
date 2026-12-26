@@ -93,7 +93,14 @@ test('settings show explicit per-field errors, disable save button when invalid,
         ->assertSeeText($bannerIssues[0])
         ->assertSeeText('Se for telefone, informe com +55 e DDD')
         ->assertSeeText('Não use "Brasil"')
-        ->assertSeeHtml('disabled');
+        ->assertSeeText('Pix incompleto ou inválido')
+        ->assertDontSeeText('Pronto para gerar QR Code')
+        ->assertSeeHtml('disabled')
+        ->set('bakery_name', 'Doces da Vila')
+        ->set('pix_recipient', 'Ana Clara')
+        ->set('pix_key', '+5511999998888')
+        ->set('pix_city', 'Campinas')
+        ->assertSeeText('Pronto para gerar QR Code');
 
     // Onboarding também rejeita telefone como nome
     BakerySetting::current()->update(['onboarding_completed_at' => null]);
