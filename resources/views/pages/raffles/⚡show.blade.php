@@ -51,6 +51,10 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
 
     public string $editPrizeCost = '';
 
+    public bool $showShareModal = false;
+
+    public string $shareDraft = '';
+
     public string $actionError = '';
 
     public function mount(Raffle $raffle): void
@@ -290,6 +294,18 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
         $this->reset(['showEditPrizeModal', 'editingPrizeId', 'editPrizeDescription', 'editPrizeQuantity', 'editPrizeCost']);
         $this->raffle->refresh();
         session()->flash('status', 'Prêmio atualizado!');
+    }
+
+    public function openShareModal(WhatsAppMessageBuilder $wa): void
+    {
+        $tickets = $this->raffle->tickets()->get();
+        $prizes = $this->raffle->prizes()->get();
+        $setting = BakerySetting::current();
+
+        $this->shareDraft = $this->raffle->isDrawn()
+            ? $wa->raffleResultsPost($this->raffle, $prizes)
+            : $wa->raffleStatusPost($this->raffle, $tickets, $prizes, $setting->pix_key);
+        $this->showShareModal = true;
     }
 
     public function with(PixPayload $pix, WhatsAppMessageBuilder $wa): array
@@ -548,16 +564,14 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             </div>
         </div>
 
-        <div class="mt-4" x-data="{ copied: false }">
+        <div class="mt-4">
             <button
                 type="button"
-                x-on:click="navigator.clipboard?.writeText(@js($raffleShareText)); copied = true; setTimeout(() => copied = false, 2200)"
+                wire:click="openShareModal"
                 class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-bakery-border bg-bakery-bg px-4 text-sm font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
             >
                 <flux:icon.clipboard-document-check variant="solid" class="size-5 text-bakery-accent" />
-                <span x-text="copied ? 'Texto copiado para colar no WhatsApp!' : @js($raffle->isDrawn() ? 'Copiar resultado para WhatsApp' : 'Copiar rifa para WhatsApp')">
-                    {{ $raffle->isDrawn() ? 'Copiar resultado para WhatsApp' : 'Copiar rifa para WhatsApp' }}
-                </span>
+                <span>{{ $raffle->isDrawn() ? 'Conferir e copiar resultado para WhatsApp' : 'Conferir e copiar rifa para WhatsApp' }}</span>
             </button>
         </div>
     </section>
@@ -783,5 +797,43 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                 </flux:button>
             </div>
         </form>
+    </flux:modal>
+
+    <flux:modal wire:model="showShareModal" class="w-full max-w-lg">
+        <div class="flex flex-col gap-4" x-data="{ copied: false }">
+            <div>
+                <h2 class="text-xl font-bold text-bakery-ink">
+                    {{ $raffle->isDrawn() ? 'Texto do resultado para WhatsApp' : 'Texto da rifa para WhatsApp' }}
+                </h2>
+                <p class="mt-0.5 text-xs text-bakery-muted">Confira ou edite a mensagem abaixo antes de copiar ou abrir no WhatsApp.</p>
+            </div>
+
+            <flux:textarea
+                wire:model.live.debounce.250ms="shareDraft"
+                rows="10"
+                aria-label="Texto formatado para WhatsApp"
+                class="font-mono text-sm"
+            />
+
+            <div class="flex flex-col gap-2 sm:flex-row">
+                <button
+                    type="button"
+                    x-on:click="navigator.clipboard?.writeText(@js($shareDraft)); copied = true; setTimeout(() => copied = false, 2200)"
+                    class="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-bakery-ink px-4 text-sm font-semibold text-white"
+                >
+                    <flux:icon.clipboard-document-check variant="solid" class="size-5" />
+                    <span x-text="copied ? 'Texto copiado!' : 'Copiar texto'">Copiar texto</span>
+                </button>
+                <a
+                    href="https://wa.me/?text={{ rawurlencode($shareDraft) }}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-bakery-success px-4 text-sm font-semibold text-white"
+                >
+                    <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-5" />
+                    Abrir no WhatsApp
+                </a>
+            </div>
+        </div>
     </flux:modal>
 </div>

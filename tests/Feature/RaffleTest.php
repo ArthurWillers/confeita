@@ -246,3 +246,18 @@ test('raffle prize linked to product pulls recipe cost, shows profit vs collecte
 
     expect($prize->fresh()->cost_cents)->toBe(5000);
 });
+
+test('raffle share modal shows editable whatsapp text preview before copying or sending', function () {
+    $service = new RaffleService;
+    $raffle = $service->createRaffle('Rifa da Prévia', 1500, 10, today()->addDays(3)->toDateString());
+    $service->reserveTickets($raffle, [2], 'Carla', '11988887777', markPaid: true);
+
+    Livewire::test('pages::raffles.show', ['raffle' => $raffle])
+        ->call('openShareModal')
+        ->assertSet('showShareModal', true)
+        ->assertSeeText('Texto da rifa para WhatsApp')
+        ->assertSee('Rifa da Prévia')
+        ->set('shareDraft', 'Texto editado para o grupo!')
+        ->assertSee('Texto editado para o grupo!')
+        ->assertSee('https://wa.me/?text=');
+});
