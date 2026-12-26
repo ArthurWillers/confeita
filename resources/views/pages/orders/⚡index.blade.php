@@ -36,6 +36,16 @@ new #[Layout('layouts::app')] #[Title('Encomendas')] class extends Component
     public function selectDay(string $date): void
     {
         $this->selectedDate = $date;
+        if ($this->calendarScale === 'week') {
+            $this->anchorDate = $date;
+        }
+    }
+
+    public function updatedCalendarScale(string $value): void
+    {
+        if ($this->selectedDate !== '') {
+            $this->anchorDate = $this->selectedDate;
+        }
     }
 
     public function previousPeriod(): void
@@ -249,7 +259,7 @@ new #[Layout('layouts::app')] #[Title('Encomendas')] class extends Component
                         @php
                             $cellClasses = match (true) {
                                 $cell['isSelected'] => 'border-bakery-accent bg-bakery-accent-soft text-bakery-ink ring-1 ring-bakery-accent',
-                                ! $cell['isWorkingDay'] => 'border-bakery-border/60 bg-bakery-surface-muted/70 text-bakery-muted',
+                                ! $cell['isWorkingDay'] => 'border-dashed border-bakery-border bg-bakery-surface-muted text-bakery-muted',
                                 default => 'border-bakery-border bg-bakery-surface text-bakery-ink hover:bg-bakery-bg',
                             };
                         @endphp
@@ -257,20 +267,20 @@ new #[Layout('layouts::app')] #[Title('Encomendas')] class extends Component
                             type="button"
                             wire:key="cal-{{ $cell['date'] }}"
                             wire:click="selectDay('{{ $cell['date'] }}')"
-                            class="flex min-h-[60px] flex-col items-center justify-between rounded-xl border p-1.5 text-center transition {{ $cellClasses }} {{ ! $cell['inMonth'] ? 'opacity-45' : '' }}"
+                            class="flex min-h-[62px] flex-col items-center justify-between rounded-xl border p-1.5 text-center transition {{ $cellClasses }} {{ ! $cell['inMonth'] ? 'opacity-45' : '' }}"
                         >
                             <span class="flex size-6 items-center justify-center rounded-full text-xs font-bold tabular-nums {{ $cell['isToday'] ? 'bg-bakery-accent text-white' : '' }}">
                                 {{ $cell['day'] }}
                             </span>
 
-                            @if ($cell['count'] > 0)
-                                <span class="text-[11px] font-bold tabular-nums {{ $cell['isFull'] ? 'text-bakery-danger' : 'text-bakery-accent' }}">
+                            @if (! $cell['isWorkingDay'])
+                                <span class="text-[10px] font-semibold tabular-nums {{ $cell['count'] > 0 ? 'text-bakery-warning' : 'text-bakery-muted' }}">
+                                    {{ $cell['count'] > 0 ? 'Folga · '.$cell['count'].'/'.$dailyLimit : 'Folga' }}
+                                </span>
+                            @else
+                                <span class="text-[11px] font-bold tabular-nums {{ $cell['isFull'] ? 'text-bakery-danger' : ($cell['count'] > 0 ? 'text-bakery-accent' : 'text-bakery-muted/80') }}">
                                     {{ $cell['count'] }}/{{ $dailyLimit }}
                                 </span>
-                            @elseif (! $cell['isWorkingDay'])
-                                <span class="text-[10px] font-medium text-bakery-muted">Folga</span>
-                            @else
-                                <span class="text-[10px] text-transparent">0</span>
                             @endif
                         </button>
                     @endforeach

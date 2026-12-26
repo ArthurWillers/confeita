@@ -155,3 +155,69 @@ test('cancelling an order via confirmation modal hides billing, pix and whatsapp
     expect($order->status)->toBe(OrderStatus::Cancelled)
         ->and($order->remainingCents())->toBe(0);
 });
+
+test('status rollback requires confirmation and records history, delivered order allows settling balance', function () {
+    $order = Order::factory()->create([
+        'total_cents' => 12000,
+        'deposit_cents' => 4000,
+        'deposit_paid_at' => now(),
+        'status' => OrderStatus::Ready,
+    ]);
+
+    Livewire::test('pages::orders.show', ['order' => $order])
+        ->call('setStatus', 'confirmed')
+        ->assertSet('showRollbackModal', true)
+        ->assertSet('pendingRollbackStatus', 'confirmed');
+
+    // Status não mudou antes da confirmação
+    expect($order->fresh()->status)->toBe(OrderStatus::Ready);
+
+    Livewire::test('pages::orders.show', ['order' => $order])
+        ->call('setStatus', 'confirmed')
+        ->call('confirmRollbackStatus')
+        ->assertSet('showRollbackModal', false);
+
+    $order->refresh();
+    expect($order->status)->toBe(OrderStatus::Confirmed)
+        ->and($order->status_history)->toHaveCount(1)
+        ->and($order->status_history[0]['from'])->toBe('ready')
+        ->and($order->status_history[0]['to'])->toBe('confirmed');
+
+    // Avançar para Entregue e baixar restante
+    $order->transitionTo(OrderStatus::Delivered);
+
+    Livewire::test('pages::orders.show', ['order' => $order->fresh()])
+        ->assertSeeText('Baixar pagamento restante (R$ 80,00)')
+        ->call('markBalancePaid')
+        ->assertSeeText('Pagamento quitado');
+
+    expect($order->fresh()->remainingCents())->toBe(0);
+});
+
+test('order form skips non-working day for default delivery date and allows quick customer without phone', function () {
+    $tomorrowDay = today()->addDay()->dayOfWeek;
+    $workingDays = array_values(array_filter([0, 1, 2, 3, 4, 5, 6], fn (int $d): bool => $d !== $tomorrowDay));
+    BakerySetting::current()->update(['working_days' => $workingDays]);
+
+    Livewire::test('pages::orders.form')
+        ->assertSet('delivery_date', today()->addDays(2)->format('Y-m-d'))
+        ->set('new_customer_name', 'Cliente Sem Whats')
+        ->set('new_customer_phone', '')
+        ->call('createQuickCustomer')
+        ->assertHasNoErrors();
+
+    expect(Customer::query()->where('name', 'Cliente Sem Whats')->exists())->toBeTrue();
+});
+
+test('calendar shows 0/limit on empty working days, dashed style on non-working days, and week view includes selected day', function () {
+    $selected = today()->addDays(10);
+
+    Livewire::test('pages::orders.index')
+        ->assertSeeText('0/2')
+        ->assertSeeText('Folga')
+        ->assertSeeHtml('border-dashed')
+        ->call('selectDay', $selected->format('Y-m-d'))
+        ->set('calendarScale', 'week')
+        ->assertSet('anchorDate', $selected->format('Y-m-d'))
+        ->assertSeeHtml('cal-'.$selected->format('Y-m-d'));
+});
