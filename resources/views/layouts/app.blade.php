@@ -8,7 +8,7 @@
         ['label' => 'Encomendas', 'route' => 'orders.index', 'pattern' => 'orders.*', 'icon' => 'calendar-days'],
         ['label' => 'Clientes', 'route' => 'customers.index', 'pattern' => 'customers.*', 'icon' => 'users'],
         ['label' => 'Rifa', 'route' => 'raffles.index', 'pattern' => 'raffles.*', 'icon' => 'ticket'],
-        ['label' => 'Mais', 'route' => 'more', 'pattern' => 'more|products.*|ingredients.*|menu.*|reports.*|bakery.settings|profile.edit|security.edit', 'icon' => 'squares-2x2'],
+        ['label' => 'Mais', 'route' => 'more', 'pattern' => 'more|products.*|ingredients.*|purchases.*|data.*|menu.*|reports.*|bakery.settings|profile.edit|security.edit', 'icon' => 'squares-2x2'],
     ];
     $desktopNavItems = [
         ['label' => 'Início', 'route' => 'dashboard', 'pattern' => 'dashboard', 'icon' => 'home'],
@@ -16,6 +16,7 @@
         ['label' => 'Clientes', 'route' => 'customers.index', 'pattern' => 'customers.*', 'icon' => 'users'],
         ['label' => 'Produtos', 'route' => 'products.index', 'pattern' => 'products.*', 'icon' => 'cake'],
         ['label' => 'Insumos', 'route' => 'ingredients.index', 'pattern' => 'ingredients.*', 'icon' => 'archive-box'],
+        ['label' => 'Compras', 'route' => 'purchases.index', 'pattern' => 'purchases.*', 'icon' => 'shopping-bag'],
         ['label' => 'Rifas', 'route' => 'raffles.index', 'pattern' => 'raffles.*', 'icon' => 'ticket'],
         ['label' => 'Cardápio PDF', 'route' => 'menu.index', 'pattern' => 'menu.*', 'icon' => 'document-arrow-down'],
         ['label' => 'Relatórios', 'route' => 'reports.index', 'pattern' => 'reports.*', 'icon' => 'chart-bar'],

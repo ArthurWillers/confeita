@@ -14,6 +14,8 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
 
     public string $name = '';
 
+    public string $kind = 'ingredient';
+
     public string $unit = 'g';
 
     public string $package_quantity = '';
@@ -33,6 +35,7 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
         $ingredient = Ingredient::query()->findOrFail($ingredientId);
         $this->editingId = $ingredient->id;
         $this->name = $ingredient->name;
+        $this->kind = $ingredient->kind;
         $this->unit = $ingredient->unit;
         $this->package_quantity = fmod($ingredient->package_quantity, 1.0) === 0.0
             ? (string) (int) $ingredient->package_quantity
@@ -53,6 +56,7 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
 
         $this->validate([
             'name' => ['required', 'string', 'max:120'],
+            'kind' => ['required', 'in:ingredient,packaging'],
             'unit' => ['required', 'in:g,ml,un'],
             'package_quantity' => ['required', 'string'],
             'package_price' => ['required', 'string'],
@@ -77,6 +81,7 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
 
         $data = [
             'name' => trim($this->name),
+            'kind' => $this->kind,
             'unit' => $this->unit,
             'package_quantity' => $normalizedQty,
             'package_price_cents' => $priceCents,
@@ -110,6 +115,7 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
     {
         $this->editingId = null;
         $this->name = '';
+        $this->kind = 'ingredient';
         $this->unit = 'g';
         $this->package_quantity = '';
         $this->package_price = '';
@@ -130,6 +136,7 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
         return [
             'ingredients' => $query->get(),
             'unitOptions' => Ingredient::unitOptions(),
+            'kindOptions' => Ingredient::kindOptions(),
         ];
     }
 };
@@ -174,7 +181,12 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
                 {{ $editingId ? 'Editar insumo' : 'Cadastrar insumo' }}
             </h2>
 
-            <flux:input wire:model="name" label="Nome do insumo" placeholder="Ex: Leite condensado" required autofocus />
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div class="sm:col-span-2">
+                    <flux:input wire:model="name" label="Nome do insumo" placeholder="Ex: Leite condensado ou Caixa para bolo" required autofocus />
+                </div>
+                <x-select wire:model="kind" label="Tipo" :options="$kindOptions" required />
+            </div>
 
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <x-money-input wire:model="package_price" label="Preço da embalagem" required />

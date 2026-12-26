@@ -14,9 +14,11 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property string $name
+ * @property string $kind
  * @property string $unit
  * @property float $package_quantity
  * @property int $package_price_cents
+ * @property float $stock_quantity
  * @property bool $is_demo
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -24,9 +26,11 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'name',
+    'kind',
     'unit',
     'package_quantity',
     'package_price_cents',
+    'stock_quantity',
     'is_demo',
 ])]
 class Ingredient extends Model
@@ -42,6 +46,7 @@ class Ingredient extends Model
         return [
             'package_quantity' => 'float',
             'package_price_cents' => 'integer',
+            'stock_quantity' => 'float',
             'is_demo' => 'boolean',
         ];
     }
@@ -52,6 +57,30 @@ class Ingredient extends Model
     public function recipeIngredients(): HasMany
     {
         return $this->hasMany(RecipeIngredient::class);
+    }
+
+    /**
+     * @return HasMany<IngredientPurchase, $this>
+     */
+    public function purchases(): HasMany
+    {
+        return $this->hasMany(IngredientPurchase::class)->latest('purchased_at');
+    }
+
+    public function kindLabel(): string
+    {
+        return $this->kind === 'packaging' ? 'Embalagem' : 'Ingrediente';
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function kindOptions(): array
+    {
+        return [
+            'ingredient' => 'Ingrediente',
+            'packaging' => 'Embalagem',
+        ];
     }
 
     /**
