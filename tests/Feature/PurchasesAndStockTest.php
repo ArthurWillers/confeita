@@ -37,6 +37,9 @@ test('can register ingredient purchase with supplier, increment stock, and filte
 
     Livewire::test('pages::purchases.index')
         ->set('ingredient_id', (string) $leite->id)
+        ->assertSeeText('Quantidade')
+        ->assertSeeText('Valor pago')
+        ->assertSeeText('Data da compra')
         ->set('quantity', '790')
         ->set('total_paid', '15,00')
         ->set('new_supplier_name', 'Atacadão Centro')

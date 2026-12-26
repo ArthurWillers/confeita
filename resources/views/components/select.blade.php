@@ -92,7 +92,7 @@
             x-bind:class="openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'"
             class="absolute inset-x-0 z-50 max-w-full overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface shadow-lg"
         >
-            @if ($searchable)
+            @if ($searchable && count($options) > 5)
                 <div class="border-b border-bakery-border p-2">
                     <input
                         type="search"
@@ -105,7 +105,7 @@
                 </div>
             @endif
 
-            <div role="listbox" aria-label="{{ $label }}" class="max-h-64 overflow-y-auto p-1.5">
+            <div role="listbox" aria-label="{{ $label }}" class="max-h-48 overflow-y-auto p-1.5">
                 <template x-for="[optVal, optLabel] in filteredEntries()" :key="optVal">
                     <button
                         type="button"

@@ -205,18 +205,21 @@ new #[Layout('layouts::app')] #[Title('Compras de insumos')] class extends Compo
                     required
                 />
 
-                <div class="grid grid-cols-2 gap-3">
+                <div wire:key="purchase-qty-value" class="grid grid-cols-2 gap-3">
                     <flux:input
+                        wire:key="purchase-qty-input"
                         wire:model="quantity"
-                        label="Quantidade ({{ $selectedIngredient?->unit ?? 'g / ml / un' }})"
-                        placeholder="Ex: 1000"
+                        label="Quantidade"
+                        :placeholder="'Ex: 1000 ('.($selectedIngredient?->unit ?? 'g / ml / un').')'"
                         inputmode="decimal"
                         required
                     />
-                    <x-money-input wire:model="total_paid" label="Valor pago" required />
+                    <x-money-input wire:key="purchase-value-input" wire:model="total_paid" label="Valor pago" required />
                 </div>
 
-                <x-date-br wire:model.live="purchased_at" label="Data da compra" :value="$purchased_at" required />
+                <div wire:key="purchase-date-group">
+                    <x-date-br wire:model.live="purchased_at" label="Data da compra" :value="$purchased_at" required />
+                </div>
 
                 <x-select
                     wire:model="supplier_id"
