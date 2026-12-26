@@ -159,7 +159,7 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
     </form>
 
     <section class="flex flex-col gap-3 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
-        <h2 class="text-lg font-bold text-bakery-ink">Dados de exemplo e configuração inicial</h2>
+        <h2 class="text-lg font-bold text-bakery-ink">Dados de exemplo e início</h2>
         <p class="text-sm text-bakery-muted">
             Os dados de exemplo ajudam a testar as telas. Apagar remove apenas os registros de teste.
         </p>

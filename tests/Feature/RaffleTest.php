@@ -52,6 +52,20 @@ test('draw picks strictly among paid tickets and cannot be undone', function () 
     expect(fn () => $service->draw($raffle))->toThrow(DomainException::class);
 });
 
+test('can mark all reserved tickets of a single buyer as paid at once', function () {
+    $service = new RaffleService;
+    $raffle = $service->createRaffle('Pix R$ 100', 1000, 20, today()->addWeek()->toDateString());
+
+    $service->reserveTickets($raffle, [2, 5, 8], 'Juliana', '11933332222', markPaid: false);
+    $service->reserveTickets($raffle, [9], 'Outro', '11944441111', markPaid: false);
+
+    $updated = $service->markAllBuyerTicketsPaid($raffle, '11933332222');
+
+    expect($updated)->toBe(3)
+        ->and($raffle->tickets()->where('status', RaffleTicketStatus::Paid->value)->count())->toBe(3)
+        ->and($raffle->tickets()->where('number', 9)->first()->status)->toBe(RaffleTicketStatus::Reserved);
+});
+
 test('can view raffle screen and summary totals', function () {
     $service = new RaffleService;
     $raffle = $service->createRaffle('Cesta de doces', 1500, 20, today()->addWeek()->toDateString());

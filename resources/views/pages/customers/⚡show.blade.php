@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Customer;
+use App\Support\Phone;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -73,7 +74,7 @@ new #[Layout('layouts::app')] #[Title('Cliente')] class extends Component
             <div class="flex flex-col gap-4">
                 <div>
                     <h1 class="text-2xl font-bold leading-tight text-bakery-ink">{{ $customer->name }}</h1>
-                    <p class="mt-1 text-base text-bakery-muted tabular-nums">{{ $customer->phone }}</p>
+                    <p class="mt-1 text-base text-bakery-muted tabular-nums">{{ Phone::format($customer->phone) }}</p>
                     @if ($customer->birthday)
                         <p class="mt-1 text-sm text-bakery-muted">
                             Aniversário: {{ $customer->birthday->format('d/m') }}

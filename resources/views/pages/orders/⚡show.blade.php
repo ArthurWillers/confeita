@@ -19,7 +19,7 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
     public function mount(Order $order): void
     {
         $this->order = $order->load(['customer', 'items']);
-        if ($order->deposit_cents === 0) {
+        if ($order->deposit_cents === 0 || $order->isDepositPaid()) {
             $this->pixTarget = 'total';
         }
     }
@@ -48,10 +48,12 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
 
     public function toggleDepositPaid(): void
     {
+        $willBePaid = ! $this->order->isDepositPaid();
         $this->order->update([
-            'deposit_paid_at' => $this->order->isDepositPaid() ? null : now(),
+            'deposit_paid_at' => $willBePaid ? now() : null,
         ]);
 
+        $this->pixTarget = $willBePaid ? 'total' : 'deposit';
         $this->order->refresh()->load(['customer', 'items']);
     }
 
@@ -132,18 +134,18 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
             </span>
         </div>
 
-        <div class="divide-y divide-bakery-border rounded-xl border border-bakery-border bg-bakery-bg">
+        <div class="divide-y divide-bakery-border border-y border-bakery-border/80">
             @foreach ($order->items as $item)
-                <div wire:key="detail-item-{{ $item->id }}" class="flex items-start justify-between gap-3 px-3.5 py-3">
+                <div wire:key="detail-item-{{ $item->id }}" class="flex items-start justify-between gap-3 py-3">
                     <div class="min-w-0">
                         <p class="text-base font-semibold text-bakery-ink">
                             {{ $item->formattedQuantity() }} {{ $item->unit }} — {{ $item->product_name }}
                         </p>
                         @if (filled($item->notes))
-                            <p class="mt-0.5 text-sm text-bakery-warning font-medium">{{ $item->notes }}</p>
+                            <p class="mt-0.5 text-sm font-medium text-bakery-warning">{{ $item->notes }}</p>
                         @endif
                     </div>
-                    <span class="shrink-0 text-base font-semibold tabular-nums text-bakery-ink">
+                    <span class="shrink-0 whitespace-nowrap text-base font-semibold tabular-nums text-bakery-ink">
                         {{ $money::format($item->subtotal_cents) }}
                     </span>
                 </div>
@@ -153,11 +155,11 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
         <div class="grid grid-cols-2 gap-3 text-sm">
             <div class="rounded-xl bg-bakery-bg p-3">
                 <p class="text-bakery-muted">Total</p>
-                <p class="mt-0.5 text-lg font-bold tabular-nums text-bakery-ink">{{ $money::format($order->total_cents) }}</p>
+                <p class="mt-0.5 text-lg font-bold tabular-nums whitespace-nowrap text-bakery-ink">{{ $money::format($order->total_cents) }}</p>
             </div>
             <div class="rounded-xl bg-bakery-bg p-3">
                 <p class="text-bakery-muted">Falta receber</p>
-                <p class="mt-0.5 text-lg font-bold tabular-nums {{ $order->remainingCents() > 0 ? 'text-bakery-accent' : 'text-bakery-success' }}">
+                <p class="mt-0.5 text-lg font-bold tabular-nums whitespace-nowrap {{ $order->remainingCents() > 0 ? 'text-bakery-accent' : 'text-bakery-success' }}">
                     {{ $money::format($order->remainingCents()) }}
                 </p>
             </div>
@@ -167,9 +169,9 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
             <button
                 type="button"
                 wire:click="toggleDepositPaid"
-                class="flex min-h-[52px] w-full items-center justify-between rounded-xl border px-4 text-base font-semibold transition {{ $order->isDepositPaid() ? 'border-bakery-success/40 bg-bakery-success-soft text-bakery-success' : 'border-bakery-warning/40 bg-bakery-warning-soft text-bakery-warning' }}"
+                class="flex min-h-[52px] w-full items-center justify-between rounded-xl px-4 text-base font-semibold transition {{ $order->isDepositPaid() ? 'bg-bakery-success-soft text-bakery-success' : 'bg-bakery-warning-soft text-bakery-warning' }}"
             >
-                <span>Sinal de {{ $money::format($order->deposit_cents) }}</span>
+                <span class="whitespace-nowrap">Sinal de {{ $money::format($order->deposit_cents) }}</span>
                 <span class="inline-flex items-center gap-1.5">
                     <flux:icon.check-circle variant="solid" class="size-5" />
                     {{ $order->isDepositPaid() ? 'Pago' : 'Marcar pago' }}

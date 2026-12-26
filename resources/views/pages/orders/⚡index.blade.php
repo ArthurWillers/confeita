@@ -73,12 +73,12 @@ new #[Layout('layouts::app')] #[Title('Encomendas')] class extends Component
         @endforeach
     </div>
 
-    <div class="flex gap-2 overflow-x-auto pb-1">
-        @foreach (['active' => 'Em aberto', 'all' => 'Todos status', 'pending' => 'Pedido', 'confirmed' => 'Confirmado', 'ready' => 'Pronto', 'delivered' => 'Entregue'] as $key => $label)
+    <div class="flex flex-wrap gap-2">
+        @foreach (['active' => 'Em aberto', 'all' => 'Todos', 'pending' => 'Pedido', 'confirmed' => 'Confirmado', 'ready' => 'Pronto', 'delivered' => 'Entregue'] as $key => $label)
             <button
                 type="button"
                 wire:click="$set('status', '{{ $key }}')"
-                class="min-h-[40px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition {{ $status === $key ? 'border-bakery-ink bg-bakery-ink text-white' : 'border-bakery-border bg-bakery-surface text-bakery-muted' }}"
+                class="min-h-[40px] rounded-full border px-3.5 text-xs font-semibold transition {{ $status === $key ? 'border-bakery-ink bg-bakery-ink text-white' : 'border-bakery-border bg-bakery-surface text-bakery-muted' }}"
             >
                 {{ $label }}
             </button>
@@ -118,10 +118,10 @@ new #[Layout('layouts::app')] #[Title('Encomendas')] class extends Component
                         {{ $order->items->map(fn ($item) => $item->formattedQuantity().' '.$item->unit.' '.$item->product_name)->implode(', ') }}
                     </p>
 
-                    <div class="flex items-center justify-between border-t border-bakery-border/70 pt-2.5 text-sm">
-                        <span class="font-bold text-bakery-ink tabular-nums">Total: {{ $money::format($order->total_cents) }}</span>
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-bakery-border/70 pt-2.5 text-sm">
+                        <span class="font-bold text-bakery-ink tabular-nums whitespace-nowrap">Total: {{ $money::format($order->total_cents) }}</span>
                         @if ($order->deposit_cents > 0)
-                            <span class="font-semibold {{ $order->isDepositPaid() ? 'text-bakery-success' : 'text-bakery-warning' }}">
+                            <span class="font-semibold whitespace-nowrap {{ $order->isDepositPaid() ? 'text-bakery-success' : 'text-bakery-warning' }}">
                                 {{ $order->isDepositPaid() ? 'Sinal pago' : 'Sinal pendente: '.$money::format($order->deposit_cents) }}
                             </span>
                         @endif

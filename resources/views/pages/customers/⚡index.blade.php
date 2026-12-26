@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Customer;
+use App\Support\Phone;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -70,6 +71,7 @@ new #[Layout('layouts::app')] #[Title('Clientes')] class extends Component
                 wire:model.live.debounce.250ms="search"
                 type="search"
                 icon="magnifying-glass"
+                icon:variant="solid"
                 placeholder="Buscar por nome ou telefone"
                 aria-label="Buscar cliente"
             />
@@ -77,10 +79,11 @@ new #[Layout('layouts::app')] #[Title('Clientes')] class extends Component
         <flux:button
             type="button"
             variant="primary"
+            icon="plus"
+            icon:variant="solid"
             wire:click="$set('showCreateModal', true)"
             class="shrink-0 !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark font-semibold"
         >
-            <flux:icon.plus variant="solid" class="size-5" />
             Novo
         </flux:button>
     </div>
@@ -110,7 +113,7 @@ new #[Layout('layouts::app')] #[Title('Clientes')] class extends Component
                 >
                     <div class="min-w-0 flex-1">
                         <p class="truncate text-base font-bold text-bakery-ink">{{ $customer->name }}</p>
-                        <p class="truncate text-sm text-bakery-muted tabular-nums">{{ $customer->phone }}</p>
+                        <p class="truncate text-sm text-bakery-muted tabular-nums">{{ Phone::format($customer->phone) }}</p>
                     </div>
                     <flux:icon.chevron-right variant="solid" class="size-5 shrink-0 text-bakery-muted" />
                 </a>

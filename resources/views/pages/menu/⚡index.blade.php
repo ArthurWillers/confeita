@@ -75,7 +75,7 @@ new #[Layout('layouts::app')] #[Title('Cardápio em PDF')] class extends Compone
                 <p class="text-sm font-bold text-bakery-success">
                     Cardápio pronto
                     @if ($setting->menu_pdf_generated_at)
-                        (gerado em {{ $setting->menu_pdf_generated_at->format('d/m \à\s H:i') }})
+                        <span class="whitespace-nowrap">· {{ $setting->menu_pdf_generated_at->format('d/m \à\s H:i') }}</span>
                     @endif
                 </p>
                 <a
@@ -109,14 +109,14 @@ new #[Layout('layouts::app')] #[Title('Cardápio em PDF')] class extends Compone
         @else
             <div class="divide-y divide-bakery-border overflow-hidden rounded-2xl border border-bakery-border bg-bakery-surface">
                 @foreach ($products as $product)
-                    <div wire:key="menu-prod-{{ $product->id }}" class="flex items-center justify-between gap-3 px-4 py-3">
-                        <div class="min-w-0">
-                            <p class="truncate text-base font-semibold text-bakery-ink">{{ $product->name }}</p>
+                    <div wire:key="menu-prod-{{ $product->id }}" class="flex items-start justify-between gap-3 px-4 py-3">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-base font-semibold leading-snug text-bakery-ink">{{ $product->name }}</p>
                             @if (filled($product->description))
-                                <p class="truncate text-xs text-bakery-muted">{{ $product->description }}</p>
+                                <p class="mt-0.5 text-xs text-bakery-muted">{{ $product->description }}</p>
                             @endif
                         </div>
-                        <span class="shrink-0 text-sm font-bold tabular-nums text-bakery-accent">
+                        <span class="shrink-0 whitespace-nowrap text-sm font-bold tabular-nums text-bakery-accent">
                             {{ $money::format($product->price_cents) }} / {{ $product->unit->shortLabel() }}
                         </span>
                     </div>

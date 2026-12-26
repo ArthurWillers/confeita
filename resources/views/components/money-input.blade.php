@@ -29,7 +29,7 @@
             @required($required)
             @disabled($disabled)
             {{ $attributes->whereStartsWith(['wire:model', 'x-model', 'wire:change']) }}
-            class="min-h-[48px] w-full rounded-xl border bg-bakery-surface py-2.5 pl-11 pr-3.5 text-base font-medium text-bakery-ink tabular-nums placeholder:text-bakery-muted/60 focus:border-bakery-accent focus:outline-hidden focus:ring-2 focus:ring-bakery-accent/30 disabled:opacity-50 {{ $errorMsg !== '' ? 'border-bakery-danger' : 'border-bakery-border' }}"
+            class="min-h-[48px] w-full rounded-xl border bg-bakery-surface py-2.5 pl-11 pr-3.5 text-base font-medium text-bakery-ink tabular-nums placeholder:text-bakery-placeholder focus:border-bakery-accent focus:outline-hidden focus:ring-2 focus:ring-bakery-accent/30 disabled:opacity-50 {{ $errorMsg !== '' ? 'border-bakery-danger' : 'border-bakery-border' }}"
         />
     </div>
     @if ($helper)

@@ -2,6 +2,7 @@
 
 use App\Enums\DeliveryType;
 use App\Enums\OrderStatus;
+use App\Models\BakerySetting;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
@@ -212,14 +213,18 @@ new #[Layout('layouts::app')] #[Title('Nova encomenda')] class extends Component
 
     public function with(OrderCapacityChecker $capacityChecker): array
     {
-        $capacity = $this->delivery_date !== ''
-            ? $capacityChecker->check(Carbon::parse($this->delivery_date), $this->order?->id)
+        $selectedDate = $this->delivery_date !== '' ? Carbon::parse($this->delivery_date) : null;
+        $capacity = $selectedDate !== null
+            ? $capacityChecker->check($selectedDate, $this->order?->id)
             : null;
+        $workingDays = BakerySetting::current()->working_days ?? [1, 2, 3, 4, 5, 6];
+        $isNonWorkingDay = $selectedDate !== null && ! in_array($selectedDate->dayOfWeek, $workingDays, true);
 
         return [
             'customerOptions' => Customer::query()->orderBy('name')->pluck('name', 'id')->all(),
             'productOptions' => Product::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
             'capacity' => $capacity,
+            'isNonWorkingDay' => $isNonWorkingDay,
             'totalCents' => $this->totalCents(),
             'money' => Money::class,
             'statusOptions' => OrderStatus::options(),
@@ -246,7 +251,7 @@ new #[Layout('layouts::app')] #[Title('Nova encomenda')] class extends Component
                 searchable
                 placeholder="Escolha o cliente"
                 required
-                :key="'cust-select-'.count($customerOptions)"
+                wire:key="cust-select-{{ count($customerOptions) }}-{{ $customer_id }}"
             />
             <button
                 type="button"
@@ -263,9 +268,16 @@ new #[Layout('layouts::app')] #[Title('Nova encomenda')] class extends Component
         </div>
 
         @if ($capacity && $capacity['is_full'])
-            <div role="alert" class="flex items-start gap-2.5 rounded-xl border border-bakery-warning/40 bg-bakery-warning-soft px-4 py-3 text-sm font-medium text-bakery-warning">
+            <div role="alert" class="flex items-start gap-2.5 rounded-xl bg-bakery-warning-soft px-4 py-3 text-sm font-medium text-bakery-warning">
                 <flux:icon.exclamation-triangle variant="solid" class="mt-0.5 size-5 shrink-0" />
                 <span>Este dia já está no limite ({{ $capacity['count'] }}/{{ $capacity['limit'] }} encomendas). Confira se dá para encaixar antes de confirmar.</span>
+            </div>
+        @endif
+
+        @if ($isNonWorkingDay)
+            <div role="status" class="flex items-start gap-2.5 rounded-xl bg-bakery-surface-muted px-4 py-3 text-sm font-medium text-bakery-muted">
+                <flux:icon.information-circle variant="solid" class="mt-0.5 size-5 shrink-0 text-bakery-accent" />
+                <span>Você marcou que normalmente não aceita encomendas neste dia da semana. Pode salvar mesmo assim se quiser.</span>
             </div>
         @endif
 
@@ -291,45 +303,46 @@ new #[Layout('layouts::app')] #[Title('Nova encomenda')] class extends Component
     <section class="flex flex-col gap-4 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
         <div class="flex items-center justify-between">
             <h2 class="text-lg font-bold text-bakery-ink">Itens do pedido</h2>
-            <flux:button type="button" wire:click="addItem" size="sm" class="font-semibold">
-                <flux:icon.plus variant="solid" class="size-4" />
+            <flux:button type="button" wire:click="addItem" size="sm" icon="plus" icon:variant="solid" class="font-semibold">
                 Item
             </flux:button>
         </div>
 
-        @foreach ($items as $index => $item)
-            <div wire:key="order-item-{{ $index }}" class="flex flex-col gap-3 rounded-xl border border-bakery-border bg-bakery-bg p-3.5">
-                <x-select
-                    wire:model.live="items.{{ $index }}.product_id"
-                    label="Produto do cadastro (opcional)"
-                    :options="$productOptions"
-                    :value="$item['product_id']"
-                    searchable
-                    placeholder="Escolha ou preencha abaixo"
-                />
+        <div class="divide-y divide-bakery-border">
+            @foreach ($items as $index => $item)
+                <div wire:key="order-item-{{ $index }}" class="flex flex-col gap-3 py-4 first:pt-1 last:pb-1">
+                    <x-select
+                        wire:model.live="items.{{ $index }}.product_id"
+                        label="Produto do cadastro (opcional)"
+                        :options="$productOptions"
+                        :value="$item['product_id']"
+                        searchable
+                        placeholder="Escolha ou preencha abaixo"
+                    />
 
-                <flux:input wire:model="items.{{ $index }}.product_name" label="Nome do item" placeholder="Ex: Bolo de chocolate" required />
+                    <flux:input wire:model="items.{{ $index }}.product_name" label="Nome do item" placeholder="Ex: Bolo de chocolate" required />
 
-                <div class="grid grid-cols-2 gap-3">
-                    <flux:input wire:model.live.debounce.250ms="items.{{ $index }}.quantity" label="Quantidade" inputmode="decimal" placeholder="1" />
-                    <x-money-input wire:model.live.debounce.250ms="items.{{ $index }}.unit_price" label="Preço unitário" />
-                </div>
-
-                <flux:input wire:model="items.{{ $index }}.notes" label="Observação do item" placeholder="Ex: escrever Parabéns, sem glúten" />
-
-                @if (count($items) > 1)
-                    <div class="flex justify-end">
-                        <button type="button" wire:click="removeItem({{ $index }})" class="text-sm font-semibold text-bakery-danger">
-                            Remover item
-                        </button>
+                    <div class="grid grid-cols-2 gap-3">
+                        <flux:input wire:model.live.debounce.250ms="items.{{ $index }}.quantity" label="Quantidade" inputmode="decimal" placeholder="1" />
+                        <x-money-input wire:model.live.debounce.250ms="items.{{ $index }}.unit_price" label="Preço unitário" />
                     </div>
-                @endif
-            </div>
-        @endforeach
+
+                    <flux:input wire:model="items.{{ $index }}.notes" label="Observação do item" placeholder="Ex: escrever Parabéns, sem glúten" />
+
+                    @if (count($items) > 1)
+                        <div class="flex justify-end">
+                            <button type="button" wire:click="removeItem({{ $index }})" class="min-h-[44px] px-2 text-sm font-semibold text-bakery-danger">
+                                Remover item
+                            </button>
+                        </div>
+                    @endif
+                </div>
+            @endforeach
+        </div>
 
         <div class="flex items-center justify-between rounded-xl bg-bakery-accent-soft px-4 py-3.5 text-bakery-ink">
             <span class="text-base font-semibold">Total da encomenda</span>
-            <span class="text-xl font-bold tabular-nums text-bakery-accent">{{ $money::format($totalCents) }}</span>
+            <span class="text-xl font-bold tabular-nums whitespace-nowrap text-bakery-accent">{{ $money::format($totalCents) }}</span>
         </div>
     </section>
 

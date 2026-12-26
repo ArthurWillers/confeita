@@ -80,10 +80,11 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
         <flux:button
             type="button"
             variant="primary"
+            icon="plus"
+            icon:variant="solid"
             wire:click="$set('showCreateModal', true)"
             class="shrink-0 !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark font-semibold"
         >
-            <flux:icon.plus variant="solid" class="size-5" />
             Nova
         </flux:button>
     </div>

@@ -72,6 +72,19 @@ test('daily capacity checker ignores cancelled orders and flags full day', funct
         ->and($checker->check($date)['is_full'])->toBeTrue();
 });
 
+test('order show defaults pix target to remaining balance when deposit is already paid', function () {
+    $order = Order::factory()->create([
+        'total_cents' => 17000,
+        'deposit_cents' => 8500,
+        'deposit_paid_at' => now(),
+    ]);
+
+    Livewire::test('pages::orders.show', ['order' => $order])
+        ->assertSet('pixTarget', 'total')
+        ->call('toggleDepositPaid')
+        ->assertSet('pixTarget', 'deposit');
+});
+
 test('whatsapp builder normalizes brazilian phone and includes pix code', function () {
     $order = Order::factory()->create(['deposit_cents' => 5000]);
     $builder = new WhatsAppMessageBuilder;

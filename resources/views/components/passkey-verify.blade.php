@@ -33,7 +33,7 @@
                         submit: '{{ route($submitRoute) }}',
                     },
                 });
-                Livewire.navigate(response.redirect || '/dashboard');
+                Livewire.navigate(response.redirect || '/inicio');
             } catch (e) {
                 if (e.constructor?.name !== 'UserCancelledError') {
                     this.error = e.message;
@@ -50,6 +50,7 @@
                 <flux:button
                     variant="outline"
                     icon="finger-print"
+                    icon:variant="solid"
                     class="w-full"
                     x-on:click="verify()"
                     x-bind:disabled="loading"

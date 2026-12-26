@@ -74,6 +74,8 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
                     'cost' => Money::toInput($ing->cost_cents),
                 ])
                 ->all();
+        } else {
+            $this->addIngredient();
         }
     }
 
@@ -260,16 +262,16 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
 
         <div class="rounded-xl p-4 {{ $summary['profit_cents'] >= 0 ? 'bg-bakery-success-soft text-bakery-success' : 'bg-bakery-danger-soft text-bakery-danger' }}">
             <p class="text-base font-bold leading-snug tabular-nums">
-                Custa {{ $money::format($summary['unit_cost_cents']) }} para fazer, você vende por {{ $money::format($summary['price_cents']) }}, sobra {{ $money::format($summary['profit_cents']) }}.
+                Custa <span class="whitespace-nowrap">{{ $money::format($summary['unit_cost_cents']) }}</span> para fazer, você vende por <span class="whitespace-nowrap">{{ $money::format($summary['price_cents']) }}</span>, sobra <span class="whitespace-nowrap">{{ $money::format($summary['profit_cents']) }}</span>{{ $summary['price_cents'] > 0 ? ' ('.$summary['profit_margin_percent'].'% de lucro)' : '' }}.
             </p>
             <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span class="tabular-nums">
-                    Preço sugerido ({{ $margin_percent }}%): <strong>{{ $money::format($summary['suggested_price_cents']) }}</strong>
+                    Preço sugerido ({{ $margin_percent }}%): <strong class="whitespace-nowrap">{{ $money::format($summary['suggested_price_cents']) }}</strong>
                 </span>
                 <button
                     type="button"
                     wire:click="applySuggestedPrice"
-                    class="min-h-[38px] rounded-lg bg-white/80 px-3 text-sm font-semibold text-bakery-ink transition hover:bg-white"
+                    class="min-h-[44px] rounded-lg bg-white px-3.5 text-sm font-semibold text-bakery-ink transition hover:bg-bakery-bg"
                 >
                     Usar sugerido
                 </button>
@@ -279,35 +281,36 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
         <div class="flex flex-col gap-3">
             <div class="flex items-center justify-between">
                 <p class="text-sm font-bold text-bakery-ink">Ingredientes</p>
-                <flux:button type="button" wire:click="addIngredient" size="sm" class="font-semibold">
-                    <flux:icon.plus variant="solid" class="size-4" />
+                <flux:button type="button" wire:click="addIngredient" size="sm" icon="plus" icon:variant="solid" class="font-semibold">
                     Ingrediente
                 </flux:button>
             </div>
 
-            @foreach ($ingredients as $index => $ingredient)
-                <div wire:key="ing-{{ $index }}" class="grid grid-cols-1 gap-2 rounded-xl border border-bakery-border bg-bakery-bg p-3 sm:grid-cols-12 sm:items-end">
-                    <div class="sm:col-span-5">
-                        <flux:input wire:model="ingredients.{{ $index }}.name" label="Ingrediente" placeholder="Ex: Leite condensado" />
+            <div class="divide-y divide-bakery-border">
+                @foreach ($ingredients as $index => $ingredient)
+                    <div wire:key="ing-{{ $index }}" class="grid grid-cols-1 gap-3 py-4 first:pt-1 last:pb-1 sm:grid-cols-12 sm:items-end">
+                        <div class="sm:col-span-5">
+                            <flux:input wire:model="ingredients.{{ $index }}.name" label="Ingrediente" placeholder="Ex: Leite condensado" />
+                        </div>
+                        <div class="sm:col-span-3">
+                            <flux:input wire:model="ingredients.{{ $index }}.quantity_label" label="Quantidade" placeholder="Ex: 2 latas" />
+                        </div>
+                        <div class="sm:col-span-3">
+                            <x-money-input wire:model.live.debounce.300ms="ingredients.{{ $index }}.cost" label="Custo" />
+                        </div>
+                        <div class="flex justify-end sm:col-span-1">
+                            <button
+                                type="button"
+                                wire:click="removeIngredient({{ $index }})"
+                                aria-label="Remover ingrediente"
+                                class="flex size-12 items-center justify-center rounded-xl text-bakery-danger hover:bg-bakery-danger-soft"
+                            >
+                                <flux:icon.trash variant="solid" class="size-5" />
+                            </button>
+                        </div>
                     </div>
-                    <div class="sm:col-span-3">
-                        <flux:input wire:model="ingredients.{{ $index }}.quantity_label" label="Quantidade" placeholder="Ex: 2 latas" />
-                    </div>
-                    <div class="sm:col-span-3">
-                        <x-money-input wire:model.live.debounce.300ms="ingredients.{{ $index }}.cost" label="Custo" />
-                    </div>
-                    <div class="flex justify-end sm:col-span-1">
-                        <button
-                            type="button"
-                            wire:click="removeIngredient({{ $index }})"
-                            aria-label="Remover ingrediente"
-                            class="flex size-12 items-center justify-center rounded-xl text-bakery-danger hover:bg-bakery-danger-soft"
-                        >
-                            <flux:icon.trash variant="solid" class="size-5" />
-                        </button>
-                    </div>
-                </div>
-            @endforeach
+                @endforeach
+            </div>
         </div>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">

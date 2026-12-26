@@ -6,38 +6,39 @@
 @source '../../vendor/livewire/flux/stubs/**/*.blade.php';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Lexend', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 
-    --color-bakery-bg: #FBF8F4;
+    --color-bakery-bg: #FAF7F8;
     --color-bakery-surface: #FFFFFF;
-    --color-bakery-surface-muted: #F4EDE4;
-    --color-bakery-border: #E5D9CC;
-    --color-bakery-ink: #241A15;
-    --color-bakery-muted: #665247;
-    --color-bakery-accent: #A63A50;
-    --color-bakery-accent-dark: #872D3F;
-    --color-bakery-accent-soft: #F9EAEF;
-    --color-bakery-success: #1E6B45;
-    --color-bakery-success-soft: #E8F5EE;
-    --color-bakery-warning: #9A5500;
-    --color-bakery-warning-soft: #FEF3DF;
+    --color-bakery-surface-muted: #F3ECEF;
+    --color-bakery-border: #E5D9DF;
+    --color-bakery-ink: #22161B;
+    --color-bakery-muted: #5C4952;
+    --color-bakery-placeholder: #68555E;
+    --color-bakery-accent: #9F2D45;
+    --color-bakery-accent-dark: #802236;
+    --color-bakery-accent-soft: #FAEBF0;
+    --color-bakery-success: #1B6640;
+    --color-bakery-success-soft: #E6F4EC;
+    --color-bakery-warning: #8F4E00;
+    --color-bakery-warning-soft: #FDF2DF;
     --color-bakery-danger: #B42318;
     --color-bakery-danger-soft: #FEECEB;
 
-    --color-zinc-50: #FBF8F4;
-    --color-zinc-100: #F4EDE4;
-    --color-zinc-200: #E5D9CC;
-    --color-zinc-300: #D5C5B5;
-    --color-zinc-400: #9C877A;
-    --color-zinc-500: #665247;
-    --color-zinc-600: #524138;
-    --color-zinc-700: #3E3029;
-    --color-zinc-800: #2C211B;
-    --color-zinc-900: #241A15;
-    --color-zinc-950: #17100C;
+    --color-zinc-50: #FAF7F8;
+    --color-zinc-100: #F3ECEF;
+    --color-zinc-200: #E5D9DF;
+    --color-zinc-300: #D1C0C8;
+    --color-zinc-400: #68555E;
+    --color-zinc-500: #5C4952;
+    --color-zinc-600: #4A3941;
+    --color-zinc-700: #382A31;
+    --color-zinc-800: #2A1E24;
+    --color-zinc-900: #22161B;
+    --color-zinc-950: #160D11;
 
-    --color-accent: #A63A50;
-    --color-accent-content: #A63A50;
+    --color-accent: #9F2D45;
+    --color-accent-content: #9F2D45;
     --color-accent-foreground: #FFFFFF;
 }
 
@@ -52,6 +53,14 @@
     body {
         background-color: var(--color-bakery-bg);
         color: var(--color-bakery-ink);
+    }
+
+    h1, h2, h3 {
+        text-wrap: balance;
+    }
+
+    p {
+        text-wrap: pretty;
     }
 
     ::selection {
@@ -84,10 +93,29 @@
     min-height: 48px;
 }
 
+input[data-flux-control]:not([type='checkbox']):not([type='radio']),
+select[data-flux-control] {
+    min-height: 48px;
+    font-size: 16px;
+}
+
+input[data-flux-control]::placeholder,
+textarea[data-flux-control]::placeholder {
+    color: var(--color-bakery-placeholder);
+    opacity: 1;
+}
+
 input:focus[data-flux-control],
 textarea:focus[data-flux-control],
 select:focus[data-flux-control] {
     @apply outline-hidden ring-2 ring-bakery-accent ring-offset-2 ring-offset-bakery-bg;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        transition-duration: 120ms !important;
+        animation-duration: 120ms !important;
+    }
 }
 
 [x-cloak] {

@@ -127,6 +127,27 @@ class RaffleService
         });
     }
 
+    public function markAllBuyerTicketsPaid(Raffle $raffle, string $buyerPhone): int
+    {
+        return DB::transaction(function () use ($raffle, $buyerPhone): int {
+            $freshRaffle = Raffle::query()->lockForUpdate()->findOrFail($raffle->id);
+
+            if ($freshRaffle->isDrawn()) {
+                throw new DomainException('Esta rifa já foi sorteada.');
+            }
+
+            return RaffleTicket::query()
+                ->where('raffle_id', $freshRaffle->id)
+                ->where('status', RaffleTicketStatus::Reserved->value)
+                ->where('buyer_phone', $buyerPhone)
+                ->update([
+                    'status' => RaffleTicketStatus::Paid->value,
+                    'paid_at' => now(),
+                    'updated_at' => now(),
+                ]);
+        });
+    }
+
     public function releaseTicket(RaffleTicket $ticket): void
     {
         DB::transaction(function () use ($ticket): void {

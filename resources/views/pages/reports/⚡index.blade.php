@@ -66,20 +66,20 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
     <section class="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div class="rounded-2xl border border-bakery-border bg-bakery-surface p-4">
             <p class="text-sm font-semibold text-bakery-muted">Vendas do mês</p>
-            <p class="mt-1 text-2xl font-bold tabular-nums text-bakery-accent">{{ $money::format($monthSalesCents) }}</p>
-            <p class="mt-0.5 text-xs text-bakery-muted tabular-nums">{{ $monthOrdersCount }} encomenda(s)</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap text-bakery-accent">{{ $money::format($monthSalesCents) }}</p>
+            <p class="mt-0.5 text-xs text-bakery-muted tabular-nums">{{ $monthOrdersCount }} {{ $monthOrdersCount === 1 ? 'encomenda' : 'encomendas' }}</p>
         </div>
 
         <div class="rounded-2xl border border-bakery-border bg-bakery-surface p-4">
             <p class="text-sm font-semibold text-bakery-muted">Próximos 7 dias</p>
             <p class="mt-1 text-2xl font-bold tabular-nums text-bakery-ink">{{ $weekOrdersCount }}</p>
-            <p class="mt-0.5 text-xs text-bakery-muted">encomenda(s) na agenda</p>
+            <p class="mt-0.5 text-xs text-bakery-muted">{{ $weekOrdersCount === 1 ? 'encomenda na agenda' : 'encomendas na agenda' }}</p>
         </div>
 
         <div class="rounded-2xl border border-bakery-border bg-bakery-surface p-4">
             <p class="text-sm font-semibold text-bakery-muted">Sinais a receber</p>
-            <p class="mt-1 text-2xl font-bold tabular-nums text-bakery-warning">{{ $money::format($pendingDepositsCents) }}</p>
-            <p class="mt-0.5 text-xs text-bakery-muted tabular-nums">{{ $pendingDeposits->count() }} pendente(s)</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap text-bakery-warning">{{ $money::format($pendingDepositsCents) }}</p>
+            <p class="mt-0.5 text-xs text-bakery-muted tabular-nums">{{ $pendingDeposits->count() }} {{ $pendingDeposits->count() === 1 ? 'pendente' : 'pendentes' }}</p>
         </div>
     </section>
 
@@ -121,7 +121,7 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
                             </span>
                             <div class="min-w-0">
                                 <p class="truncate text-base font-semibold text-bakery-ink">{{ $customer->name }}</p>
-                                <p class="text-xs text-bakery-muted tabular-nums">{{ $customer->valid_orders_count }} pedido(s)</p>
+                                <p class="text-xs text-bakery-muted tabular-nums">{{ $customer->valid_orders_count }} {{ $customer->valid_orders_count === 1 ? 'pedido' : 'pedidos' }}</p>
                             </div>
                         </div>
                         <span class="shrink-0 text-base font-bold tabular-nums text-bakery-accent">

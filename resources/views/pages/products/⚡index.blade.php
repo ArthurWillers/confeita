@@ -52,6 +52,7 @@ new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Comp
                 wire:model.live.debounce.250ms="search"
                 type="search"
                 icon="magnifying-glass"
+                icon:variant="solid"
                 placeholder="Buscar produto"
                 aria-label="Buscar produto"
             />
@@ -105,20 +106,24 @@ new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Comp
                     @endif
 
                     <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-2">
-                            <p class="truncate text-base font-bold text-bakery-ink">{{ $product->name }}</p>
+                        <div class="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+                            <p class="text-base font-bold leading-snug text-bakery-ink">{{ $product->name }}</p>
+                            <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $product->availability === $availableEnum ? 'bg-bakery-success-soft text-bakery-success' : 'bg-bakery-warning-soft text-bakery-warning' }}">
+                                {{ $product->availability->label() }}
+                            </span>
                         </div>
-                        <p class="mt-0.5 text-sm font-semibold text-bakery-accent tabular-nums">
-                            {{ $money::format($product->price_cents) }} / {{ $product->unit->shortLabel() }}
+                        <p class="mt-1 text-sm font-semibold text-bakery-accent tabular-nums">
+                            <span class="whitespace-nowrap">{{ $money::format($product->price_cents) }}</span> / {{ $product->unit->shortLabel() }}
+                            @if ($product->min_lead_days > 0)
+                                <span class="font-normal text-bakery-muted">
+                                    · prazo {{ $product->min_lead_days }} {{ $product->min_lead_days === 1 ? 'dia' : 'dias' }}
+                                </span>
+                            @endif
                         </p>
                         <p class="mt-0.5 text-xs text-bakery-muted tabular-nums">
-                            Custa {{ $money::format($cost['unit_cost_cents']) }} · Sobra {{ $money::format($cost['profit_cents']) }}
+                            Custa <span class="whitespace-nowrap">{{ $money::format($cost['unit_cost_cents']) }}</span> · Sobra <span class="whitespace-nowrap font-semibold text-bakery-ink">{{ $money::format($cost['profit_cents']) }}</span>
                         </p>
                     </div>
-
-                    <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold {{ $product->availability === $availableEnum ? 'bg-bakery-success-soft text-bakery-success' : 'bg-bakery-warning-soft text-bakery-warning' }}">
-                        {{ $product->availability->label() }}
-                    </span>
                 </a>
             @endforeach
         </div>

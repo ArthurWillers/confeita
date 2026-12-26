@@ -12,7 +12,7 @@ use Livewire\Component;
 use Laravel\Passkeys\Actions\DeletePasskey;
 use Livewire\Attributes\Locked;
 
-new #[Title('Security settings')] class extends Component {
+new #[Title('Segurança')] class extends Component {
     use PasswordValidationRules;
 
     public string $current_password = '';
@@ -185,7 +185,7 @@ new #[Title('Security settings')] class extends Component {
                             <div class="flex items-center justify-between p-4 {{ ! $loop->last ? 'border-b border-zinc-200 dark:border-zinc-700' : '' }}">
                                 <div class="flex items-center gap-4">
                                     <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-800">
-                                        <flux:icon.key class="size-5 text-zinc-500 dark:text-zinc-400" />
+                                        <flux:icon.key variant="solid" class="size-5 text-bakery-muted" />
                                     </div>
                                     <div class="space-y-1">
                                         <div class="flex items-center gap-2.5">
@@ -208,15 +208,16 @@ new #[Title('Security settings')] class extends Component {
                                     variant="ghost"
                                     size="sm"
                                     icon="trash"
-                                    icon:variant="outline"
+                                    icon:variant="solid"
+                                    aria-label="{{ __('Remove passkey') }}"
                                     wire:click="confirmDelete({{ $passkey['id'] }})"
-                                    class="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50"
+                                    class="text-bakery-danger hover:bg-bakery-danger-soft"
                                 />
                             </div>
                         @empty
                             <div class="p-8 text-center">
                                 <div class="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-zinc-100 dark:bg-zinc-800">
-                                    <flux:icon.key class="size-7 text-zinc-400 dark:text-zinc-500" />
+                                    <flux:icon.key variant="solid" class="size-7 text-bakery-muted" />
                                 </div>
                                 <p class="font-medium">{{ __('No passkeys yet') }}</p>
                                 <flux:text class="mt-1">{{ __('Add a passkey to sign in without a password') }}</flux:text>

@@ -9,6 +9,7 @@ use App\Services\PixPayload;
 use App\Services\RaffleService;
 use App\Services\WhatsAppMessageBuilder;
 use App\Support\Money;
+use App\Support\Phone;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -147,6 +148,25 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
         session()->flash('status', 'Número marcado como pago!');
     }
 
+    public function markAllActiveBuyerPaid(RaffleService $service): void
+    {
+        $ticket = $this->activeTicketId ? RaffleTicket::query()->find($this->activeTicketId) : null;
+        if ($ticket === null || ! filled($ticket->buyer_phone)) {
+            return;
+        }
+
+        try {
+            $count = $service->markAllBuyerTicketsPaid($this->raffle, $ticket->buyer_phone);
+        } catch (\DomainException $e) {
+            $this->actionError = $e->getMessage();
+
+            return;
+        }
+
+        $this->raffle->refresh();
+        session()->flash('status', $count === 1 ? '1 número marcado como pago!' : "{$count} números marcados como pagos!");
+    }
+
     public function releaseActiveTicket(RaffleService $service): void
     {
         $ticket = $this->activeTicketId ? RaffleTicket::query()->find($this->activeTicketId) : null;
@@ -195,6 +215,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
         $setting = BakerySetting::current();
         $activeTicket = $this->activeTicketId ? $tickets->firstWhere('id', $this->activeTicketId) : null;
         $buyerNumbers = [];
+        $buyerUnpaidCount = 0;
         $buyerTotalCents = 0;
         $buyerPixCode = '';
         $buyerPixQr = '';
@@ -205,6 +226,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                 fn (RaffleTicket $t): bool => $t->status !== RaffleTicketStatus::Available && $t->buyer_phone === $activeTicket->buyer_phone,
             );
             $unpaidTickets = $buyerTickets->where('status', RaffleTicketStatus::Reserved);
+            $buyerUnpaidCount = $unpaidTickets->count();
             $buyerNumbers = $buyerTickets->pluck('number')->all();
             $chargeCount = $unpaidTickets->isNotEmpty() ? $unpaidTickets->count() : $buyerTickets->count();
             $buyerTotalCents = $chargeCount * $this->raffle->ticket_price_cents;
@@ -249,6 +271,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             'pendingCents' => $pendingCents,
             'activeTicket' => $activeTicket,
             'buyerNumbers' => $buyerNumbers,
+            'buyerUnpaidCount' => $buyerUnpaidCount,
             'buyerTotalCents' => $buyerTotalCents,
             'buyerPixCode' => $buyerPixCode,
             'buyerPixQr' => $buyerPixQr,
@@ -341,6 +364,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             @php
                 $isSelected = in_array($ticket->number, $selectedNumbers, true);
                 $isWinner = $raffle->isDrawn() && $raffle->winner_number === $ticket->number;
+                $firstName = filled($ticket->buyer_name) ? strtok(trim($ticket->buyer_name), ' ') : '';
                 $classes = match (true) {
                     $isWinner => 'border-bakery-accent bg-bakery-accent text-white ring-2 ring-bakery-accent ring-offset-2',
                     $isSelected => 'border-bakery-accent bg-bakery-accent text-white',
@@ -353,10 +377,13 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                 type="button"
                 wire:key="ticket-{{ $ticket->id }}"
                 wire:click="tapNumber({{ $ticket->number }})"
-                class="flex min-h-[50px] flex-col items-center justify-center rounded-xl border text-base font-bold tabular-nums transition {{ $classes }}"
-                aria-label="Número {{ $ticket->formattedNumber() }} — {{ $ticket->status->label() }}"
+                class="flex min-h-[54px] flex-col items-center justify-center rounded-xl border px-1 py-1 text-base font-bold leading-tight tabular-nums transition {{ $classes }}"
+                aria-label="Número {{ $ticket->formattedNumber() }} — {{ $ticket->status->label() }}{{ $firstName !== '' ? ' — '.$ticket->buyer_name : '' }}"
             >
                 <span>{{ $ticket->formattedNumber() }}</span>
+                @if ($firstName !== '')
+                    <span class="mt-0.5 w-full truncate text-center text-[11px] font-semibold leading-none opacity-90">{{ $firstName }}</span>
+                @endif
             </button>
         @endforeach
     </div>
@@ -409,7 +436,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                 <div>
                     <p class="text-sm font-semibold text-bakery-muted">Número {{ $activeTicket->formattedNumber() }}</p>
                     <h2 class="text-xl font-bold text-bakery-ink">{{ $activeTicket->buyer_name }}</h2>
-                    <p class="text-sm text-bakery-muted tabular-nums">{{ $activeTicket->buyer_phone }}</p>
+                    <p class="text-sm text-bakery-muted tabular-nums">{{ Phone::format($activeTicket->buyer_phone) }}</p>
                 </div>
 
                 @if ($buyerPixCode !== '')
@@ -431,8 +458,13 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                 <div class="flex flex-col gap-2">
                     @if ($activeTicket->status === RaffleTicketStatus::Reserved && ! $raffle->isDrawn())
                         <flux:button type="button" wire:click="markActivePaid" variant="primary" class="w-full !bg-bakery-success !text-white font-semibold">
-                            Marcar como pago
+                            Marcar número {{ $activeTicket->formattedNumber() }} como pago
                         </flux:button>
+                        @if ($buyerUnpaidCount > 1)
+                            <flux:button type="button" wire:click="markAllActiveBuyerPaid" class="w-full font-semibold">
+                                Marcar todos os {{ $buyerUnpaidCount }} números como pagos
+                            </flux:button>
+                        @endif
                     @endif
 
                     @if ($buyerWaUrl !== '')

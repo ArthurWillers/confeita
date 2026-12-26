@@ -70,8 +70,7 @@ new #[Layout('layouts::app')] #[Title('Mais')] class extends Component {};
 
     <form method="POST" action="{{ route('logout') }}" class="pt-3">
         @csrf
-        <flux:button type="submit" class="w-full !text-bakery-danger font-semibold">
-            <flux:icon.arrow-right-start-on-rectangle variant="solid" class="size-5" />
+        <flux:button type="submit" icon="arrow-right-start-on-rectangle" icon:variant="solid" class="w-full !text-bakery-danger font-semibold">
             Sair
         </flux:button>
     </form>
