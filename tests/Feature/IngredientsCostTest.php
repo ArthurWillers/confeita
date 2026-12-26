@@ -59,3 +59,42 @@ test('updating ingredient package price recalculates all recipes using it', func
 
     expect($calculator->calculate($product)['unit_cost_cents'])->toBe(1185);
 });
+
+test('selecting catalog ingredient keeps used_quantity empty and computes proportional cost (farinha R$10/1000g -> 250g = R$2,50)', function () {
+    $user = User::factory()->create();
+    BakerySetting::factory()->create(['default_margin_percent' => 100]);
+
+    $flour = Ingredient::factory()->create([
+        'name' => 'Farinha de trigo',
+        'unit' => 'g',
+        'package_quantity' => 1000,
+        'package_price_cents' => 1000, // R$ 10,00 / 1000g
+    ]);
+
+    $this->actingAs($user);
+
+    Livewire::test('pages::products.form')
+        ->set('name', 'Bolo simples')
+        ->set('price', '20,00')
+        ->set('ingredients.0.ingredient_id', (string) $flour->id)
+        ->assertSet('ingredients.0.used_quantity', '')
+        ->set('ingredients.0.used_quantity', '250')
+        ->assertSeeText('R$ 2,50')
+        ->assertSeeText('Custa R$ 2,50 para fazer')
+        ->call('save')
+        ->assertRedirect(route('products.index'));
+
+    $product = Product::query()->where('name', 'Bolo simples')->firstOrFail();
+    $calculator = app(RecipeCostCalculator::class);
+    expect($calculator->calculate($product)['unit_cost_cents'])->toBe(250);
+
+    // Mudar preço da embalagem para R$ 16,00 recalcula para R$ 4,00
+    Livewire::test('pages::ingredients.index')
+        ->call('startEdit', $flour->id)
+        ->set('package_price', '16,00')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $product->refresh()->load('ingredients.ingredient');
+    expect($calculator->calculate($product)['unit_cost_cents'])->toBe(400);
+});

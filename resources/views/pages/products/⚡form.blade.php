@@ -109,6 +109,7 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
 
         $parts = explode('.', $key);
         $index = (int) $parts[0];
+        $field = $parts[1] ?? null;
 
         if (! isset($this->ingredients[$index])) {
             return;
@@ -120,15 +121,25 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
         if ($ingredientId > 0) {
             $catalogItem = Ingredient::query()->find($ingredientId);
             if ($catalogItem !== null) {
-                $qty = (float) str_replace(',', '.', trim((string) ($line['used_quantity'] ?? '')));
+                $rawQty = trim((string) ($line['used_quantity'] ?? ''));
+
+                if ($field === 'ingredient_id' && ! is_numeric(str_replace(',', '.', $rawQty))) {
+                    $rawQty = '';
+                    $this->ingredients[$index]['used_quantity'] = '';
+                }
+
+                $qty = (float) str_replace(',', '.', $rawQty);
                 $costCents = $qty > 0 ? $catalogItem->costForQuantity($qty) : 0;
 
-                $this->ingredients[$index]['name'] = $catalogItem->name;
                 $this->ingredients[$index]['quantity_label'] = $qty > 0
                     ? Ingredient::formatQuantityWithUnit($qty, $catalogItem->unit)
                     : '';
                 $this->ingredients[$index]['cost'] = Money::toInput($costCents);
             }
+        } elseif ($field === 'ingredient_id') {
+            $this->ingredients[$index]['used_quantity'] = '';
+            $this->ingredients[$index]['quantity_label'] = '';
+            $this->ingredients[$index]['cost'] = '';
         }
     }
 
@@ -395,12 +406,13 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
                         @if ($selectedCatalog !== null)
                             @php($usedQty = (float) str_replace(',', '.', trim((string) ($ingredient['used_quantity'] ?? ''))))
                             @php($lineCost = $selectedCatalog->costForQuantity($usedQty))
-                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
+                            <div wire:key="ing-catalog-{{ $index }}-{{ $selectedCatalog->id }}" class="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
                                 <div class="sm:col-span-5">
                                     <flux:input
-                                        wire:model.live="ingredients.{{ $index }}.used_quantity"
+                                        wire:key="ing-qty-{{ $index }}-{{ $selectedCatalog->id }}"
+                                        wire:model.live.debounce.200ms="ingredients.{{ $index }}.used_quantity"
                                         label="Quantidade usada ({{ $selectedCatalog->unit }})"
-                                        placeholder="Ex: 200"
+                                        placeholder="Ex: 250"
                                         inputmode="decimal"
                                     />
                                 </div>
@@ -422,9 +434,9 @@ new #[Layout('layouts::app')] #[Title('Produto e receita')] class extends Compon
                                 </div>
                             </div>
                         @else
-                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
+                            <div wire:key="ing-custom-{{ $index }}" class="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
                                 <div class="sm:col-span-5">
-                                    <flux:input wire:model="ingredients.{{ $index }}.name" label="Ingrediente" placeholder="Ex: Leite condensado" />
+                                    <flux:input wire:key="ing-name-{{ $index }}" wire:model="ingredients.{{ $index }}.name" label="Ingrediente" placeholder="Ex: Leite condensado" />
                                 </div>
                                 <div class="sm:col-span-3">
                                     <flux:input wire:model="ingredients.{{ $index }}.quantity_label" label="Quantidade usada" placeholder="Ex: 200 g" />
