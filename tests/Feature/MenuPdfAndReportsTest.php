@@ -161,16 +161,19 @@ test('reports include raffle revenue, remaining balance, estimated profit from r
         'purchased_at' => today(),
     ]);
 
-    // Total sales = 40,00 + 30,00 = R$ 70,00
-    // Real profit = 70,00 - 18,00 = R$ 52,00
+    // Gross sales = 40,00 + 30,00 = R$ 70,00
+    // Cash received = 15,00 (deposit paid) + 30,00 (raffle paid) = R$ 45,00
+    // Real profit (cash) = 45,00 - 18,00 (purchase) = R$ 27,00
     // Estimated profit = 24,00 + (30,00 - 10,00) = R$ 44,00
     // Remaining receivable = R$ 25,00
     Livewire::test('pages::reports.index')
-        ->assertSeeText('R$ 70,00')
+        ->assertSeeText('Recebido (caixa)')
+        ->assertSeeText('R$ 45,00')
         ->assertSeeText('Lucro real (caixa)')
-        ->assertSeeText('R$ 52,00')
-        ->assertSeeText('Lucro estimado (ficha técnica)')
-        ->assertSeeText('R$ 44,00')
+        ->assertSeeText('R$ 27,00')
+        ->assertSeeText('Vendas brutas')
+        ->assertSeeText('R$ 70,00')
+        ->assertSeeText('Lucro estimado (ficha): R$ 44,00')
         ->assertSeeText('R$ 25,00')
         ->assertSeeText('Bolo de pote')
         ->assertSeeText('Pedro Cliente')
@@ -180,6 +183,36 @@ test('reports include raffle revenue, remaining balance, estimated profit from r
         ->assertDontSeeText('Bolo de pote')
         ->call('exportCsv')
         ->assertFileDownloaded();
+});
+
+test('real profit uses cash received only, not unpaid future gross sales', function () {
+    Order::factory()->create([
+        'delivery_at' => now('America/Sao_Paulo')->addDay(),
+        'status' => OrderStatus::Confirmed,
+        'total_cents' => 10000, // R$ 100,00 bruto
+        'deposit_cents' => 3000, // R$ 30,00 sinal pago
+        'deposit_paid_at' => now('America/Sao_Paulo'),
+        'balance_paid_at' => null, // R$ 70,00 a receber
+    ]);
+
+    $ingredient = Ingredient::factory()->create(['name' => 'Chocolate']);
+    IngredientPurchase::query()->create([
+        'ingredient_id' => $ingredient->id,
+        'quantity' => 500,
+        'total_paid_cents' => 1000, // R$ 10,00 pago
+        'purchased_at' => now('America/Sao_Paulo')->toDateString(),
+    ]);
+
+    Livewire::test('pages::reports.index')
+        ->assertSeeText('Recebido (caixa)')
+        ->assertSeeText('R$ 30,00')
+        ->assertSeeText('Lucro real (caixa)')
+        ->assertSeeText('R$ 20,00')
+        ->assertDontSeeText('R$ 90,00')
+        ->assertSeeText('Vendas brutas')
+        ->assertSeeText('R$ 100,00')
+        ->assertSeeText('A receber')
+        ->assertSeeText('R$ 70,00');
 });
 
 test('bakery settings can be updated', function () {

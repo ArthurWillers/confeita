@@ -58,14 +58,17 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, ['Relatório Confeita', $data['periodLabel']], ';');
             fputcsv($out, ['Métrica', 'Valor'], ';');
-            fputcsv($out, ['Vendas em encomendas', Money::format($data['orderSalesCents'])], ';');
-            fputcsv($out, ['Vendas em rifas', Money::format($data['raffleSalesCents'])], ';');
-            fputcsv($out, ['Total em vendas', Money::format($data['totalSalesCents'])], ';');
+            fputcsv($out, ['Recebido em encomendas (caixa)', Money::format($data['ordersCashInCents'])], ';');
+            fputcsv($out, ['Recebido em rifas (caixa)', Money::format($data['raffleSalesCents'])], ';');
+            fputcsv($out, ['Recebido total (caixa)', Money::format($data['cashInCents'])], ';');
+            fputcsv($out, ['Compras pagas de insumos/embalagens', Money::format($data['purchasesOutCents'])], ';');
+            fputcsv($out, ['Lucro real (caixa)', Money::format($data['realProfitCents'])], ';');
+            fputcsv($out, ['Vendas brutas em encomendas', Money::format($data['orderSalesCents'])], ';');
+            fputcsv($out, ['Vendas brutas em rifas', Money::format($data['raffleSalesCents'])], ';');
+            fputcsv($out, ['Vendas brutas totais', Money::format($data['totalSalesCents'])], ';');
             fputcsv($out, ['Custo estimado das receitas', Money::format($data['estimatedCostCents'])], ';');
             fputcsv($out, ['Custo dos prêmios de rifa', Money::format($data['rafflePrizeCostCents'])], ';');
             fputcsv($out, ['Lucro estimado (ficha técnica)', Money::format($data['estimatedProfitCents'])], ';');
-            fputcsv($out, ['Compras de insumos/embalagens', Money::format($data['purchasesOutCents'])], ';');
-            fputcsv($out, ['Lucro real (caixa)', Money::format($data['realProfitCents'])], ';');
             fputcsv($out, ['Total a receber', Money::format($data['totalReceivableCents'])], ';');
             fputcsv($out, [], ';');
             fputcsv($out, ['Produtos mais vendidos', 'Quantidade', 'Faturamento'], ';');
@@ -175,7 +178,29 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
             ->whereBetween('purchased_at', [$rangeStart->toDateString(), $rangeEnd->toDateString()])
             ->sum('total_paid_cents');
 
-        $realProfitCents = $totalSalesCents - $purchasesOutCents;
+        $depositsReceivedCents = (int) Order::query()
+            ->where('status', '!=', OrderStatus::Cancelled->value)
+            ->where('deposit_cents', '>', 0)
+            ->whereNotNull('deposit_paid_at')
+            ->whereBetween('deposit_paid_at', [$rangeStart, $rangeEnd])
+            ->sum('deposit_cents');
+
+        $balancesReceivedCents = (int) Order::query()
+            ->where('status', '!=', OrderStatus::Cancelled->value)
+            ->whereNotNull('balance_paid_at')
+            ->whereBetween('balance_paid_at', [$rangeStart, $rangeEnd])
+            ->get(['total_cents', 'deposit_cents', 'deposit_paid_at'])
+            ->sum(function (Order $order): int {
+                if ($order->deposit_cents > 0 && $order->deposit_paid_at !== null) {
+                    return max(0, $order->total_cents - $order->deposit_cents);
+                }
+
+                return $order->total_cents;
+            });
+
+        $ordersCashInCents = $depositsReceivedCents + $balancesReceivedCents;
+        $cashInCents = $ordersCashInCents + $raffleSalesCents;
+        $realProfitCents = $cashInCents - $purchasesOutCents;
 
         $pendingDeposits = Order::query()
             ->with('customer')
@@ -221,6 +246,10 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
             'ordersWithCostCents' => $ordersWithCostCents,
             'estimatedProfitCents' => $estimatedProfitCents,
             'estimatedCostCents' => $estimatedCostCents,
+            'ordersCashInCents' => $ordersCashInCents,
+            'depositsReceivedCents' => $depositsReceivedCents,
+            'balancesReceivedCents' => $balancesReceivedCents,
+            'cashInCents' => $cashInCents,
             'purchasesOutCents' => $purchasesOutCents,
             'realProfitCents' => $realProfitCents,
             'pendingDeposits' => $pendingDeposits,
@@ -283,10 +312,10 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
 
     <section class="grid grid-cols-1 divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface md:grid-cols-2 lg:grid-cols-4 md:divide-x md:divide-y-0">
         <div class="p-5">
-            <p class="text-xs font-semibold text-bakery-muted">Total em vendas</p>
-            <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap text-bakery-accent">{{ $money::format($totalSalesCents) }}</p>
+            <p class="text-xs font-semibold text-bakery-muted">Recebido (caixa)</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap text-bakery-ink">{{ $money::format($cashInCents) }}</p>
             <p class="mt-1 text-xs text-bakery-muted tabular-nums">
-                Encomendas: {{ $money::format($orderSalesCents) }} ({{ $ordersCount }})
+                Encomendas pagas: {{ $money::format($ordersCashInCents) }}
                 @if ($raffleSalesCents > 0)
                     · Rifas: {{ $money::format($raffleSalesCents) }}
                 @endif
@@ -299,26 +328,21 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
                 {{ $money::format($realProfitCents) }}
             </p>
             <p class="mt-1 text-xs text-bakery-muted tabular-nums">
-                Entrou {{ $money::format($totalSalesCents) }} − saiu {{ $money::format($purchasesOutCents) }} em compras
+                Recebido {{ $money::format($cashInCents) }} − Compras pagas {{ $money::format($purchasesOutCents) }}
             </p>
         </div>
 
         <div class="p-5">
-            <p class="text-xs font-semibold text-bakery-muted">Lucro estimado (ficha técnica)</p>
-            <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap {{ $estimatedProfitCents >= 0 ? 'text-bakery-success' : 'text-bakery-danger' }}">
-                {{ $money::format($estimatedProfitCents) }}
-            </p>
+            <p class="text-xs font-semibold text-bakery-muted">Vendas brutas</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap text-bakery-accent">{{ $money::format($totalSalesCents) }}</p>
             <p class="mt-1 text-xs text-bakery-muted tabular-nums">
-                @if ($estimatedCostCents > 0 || $rafflePrizeCostCents > 0)
-                    Receitas: {{ $money::format($ordersWithCostCents) }} − {{ $money::format($estimatedCostCents) }}@if ($raffleSalesCents > 0) · Rifas: {{ $money::format($raffleSalesCents) }} − {{ $money::format($rafflePrizeCostCents) }}@endif
-                @else
-                    Calculado pelas fichas técnicas cadastradas e rifas do período
-                @endif
+                Encomendas: {{ $money::format($orderSalesCents) }} ({{ $ordersCount }})@if ($raffleSalesCents > 0) · Rifas: {{ $money::format($raffleSalesCents) }}@endif
+                · Lucro estimado (ficha): {{ $money::format($estimatedProfitCents) }}
             </p>
         </div>
 
         <div class="p-5">
-            <p class="text-xs font-semibold text-bakery-muted">Total a receber</p>
+            <p class="text-xs font-semibold text-bakery-muted">A receber</p>
             <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap text-bakery-warning">{{ $money::format($totalReceivableCents) }}</p>
             <p class="mt-1 text-xs text-bakery-muted tabular-nums">
                 Sinais: {{ $money::format($pendingDepositsCents) }} · Restante: {{ $money::format($pendingBalancesCents) }}
