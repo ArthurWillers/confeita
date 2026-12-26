@@ -1,10 +1,15 @@
 <?php
 
 use App\Enums\OrderStatus;
+use App\Enums\RaffleStatus;
+use App\Enums\RaffleTicketStatus;
 use App\Models\BakerySetting;
 use App\Models\Order;
+use App\Models\Raffle;
+use App\Models\RaffleTicket;
 use App\Services\OrderCapacityChecker;
 use App\Support\Money;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -13,6 +18,8 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
 {
     public function with(OrderCapacityChecker $capacityChecker): array
     {
+        $setting = BakerySetting::current();
+
         $todayOrders = Order::query()
             ->with(['customer', 'items'])
             ->whereDate('delivery_at', today())
@@ -20,91 +27,280 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
             ->orderBy('delivery_at')
             ->get();
 
-        $pendingDepositsCents = (int) Order::query()
+        $tomorrowOrders = Order::query()
+            ->with(['customer', 'items'])
+            ->whereDate('delivery_at', today()->addDay())
+            ->where('status', '!=', OrderStatus::Cancelled->value)
+            ->orderBy('delivery_at')
+            ->get();
+
+        $pendingDepositOrders = Order::query()
+            ->with('customer')
             ->where('status', '!=', OrderStatus::Cancelled->value)
             ->where('deposit_cents', '>', 0)
             ->whereNull('deposit_paid_at')
-            ->sum('deposit_cents');
+            ->orderBy('delivery_at')
+            ->limit(6)
+            ->get();
+
+        $pendingBalanceOrders = Order::query()
+            ->with('customer')
+            ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Delivered->value])
+            ->where(function ($query): void {
+                $query->whereNotNull('deposit_paid_at')
+                    ->orWhere('deposit_cents', 0);
+            })
+            ->orderBy('delivery_at')
+            ->get()
+            ->filter(fn (Order $order): bool => $order->remainingCents() > 0)
+            ->take(6)
+            ->values();
+
+        $openRaffles = Raffle::query()
+            ->where('status', RaffleStatus::Open->value)
+            ->withCount([
+                'tickets as paid_count' => fn ($q) => $q->where('status', RaffleTicketStatus::Paid->value),
+                'tickets as reserved_count' => fn ($q) => $q->where('status', RaffleTicketStatus::Reserved->value),
+            ])
+            ->orderBy('draw_date')
+            ->limit(3)
+            ->get();
+
+        $monthOrderSalesCents = (int) Order::query()
+            ->whereBetween('delivery_at', [now()->startOfMonth(), now()->endOfMonth()])
+            ->whereIn('status', [
+                OrderStatus::Confirmed->value,
+                OrderStatus::Preparing->value,
+                OrderStatus::Ready->value,
+                OrderStatus::Delivered->value,
+            ])
+            ->sum('total_cents');
+
+        $monthRaffleSalesCents = (int) RaffleTicket::query()
+            ->join('raffles', 'raffles.id', '=', 'raffle_tickets.raffle_id')
+            ->where('raffle_tickets.status', RaffleTicketStatus::Paid->value)
+            ->whereBetween('raffle_tickets.paid_at', [now()->startOfMonth(), now()->endOfMonth()])
+            ->sum('raffles.ticket_price_cents');
+
+        $ownerName = filled($setting->owner_name) ? Str::ucfirst(trim($setting->owner_name)) : '';
 
         return [
-            'setting' => BakerySetting::current(),
+            'setting' => $setting,
+            'ownerName' => $ownerName,
             'todayOrders' => $todayOrders,
+            'tomorrowOrders' => $tomorrowOrders,
             'todayCapacity' => $capacityChecker->check(today()),
-            'pendingDepositsCents' => $pendingDepositsCents,
+            'pendingDepositOrders' => $pendingDepositOrders,
+            'pendingBalanceOrders' => $pendingBalanceOrders,
+            'pendingDepositsCents' => (int) $pendingDepositOrders->sum('deposit_cents'),
+            'pendingBalanceCents' => (int) $pendingBalanceOrders->sum(fn (Order $o): int => $o->remainingCents()),
+            'openRaffles' => $openRaffles,
+            'monthSalesCents' => $monthOrderSalesCents + $monthRaffleSalesCents,
             'money' => Money::class,
         ];
     }
 };
 ?>
 
-<div class="flex flex-col gap-5">
-    <section class="flex flex-col gap-3 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
-        <div>
-            <h1 class="text-2xl font-bold leading-tight text-bakery-ink">
-                Olá{{ filled($setting->owner_name) ? ', '.$setting->owner_name : '' }}!
-            </h1>
-            <p class="mt-1 text-base text-bakery-muted tabular-nums">
-                Hoje: {{ $todayCapacity['count'] }} de {{ $todayCapacity['limit'] }} encomendas.
-                @if ($pendingDepositsCents > 0)
-                    Sinais pendentes: {{ $money::format($pendingDepositsCents) }}.
-                @endif
-            </p>
-        </div>
+<div class="flex flex-col gap-6">
+    <section class="flex flex-col gap-4 rounded-xl border border-bakery-border bg-bakery-surface p-5">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h1 class="text-2xl font-bold leading-tight tracking-tight text-bakery-ink">
+                    Olá{{ $ownerName !== '' ? ', '.$ownerName : '' }}
+                </h1>
+                <p class="mt-1 text-sm text-bakery-muted tabular-nums">
+                    @if ($todayCapacity['count'] > 0)
+                        {{ $todayCapacity['count'] }} de {{ $todayCapacity['limit'] }} encomendas de hoje
+                    @else
+                        Nenhuma encomenda hoje (limite de {{ $todayCapacity['limit'] }} por dia)
+                    @endif
+                </p>
+            </div>
 
-        <a
-            href="{{ route('orders.create') }}"
-            wire:navigate
-            class="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-bakery-accent px-4 text-base font-semibold text-white transition hover:bg-bakery-accent-dark"
-        >
-            <flux:icon.plus variant="solid" class="size-5" />
-            Nova encomenda
-        </a>
-    </section>
-
-    <section class="flex flex-col gap-3">
-        <div class="flex items-center justify-between">
-            <h2 class="text-base font-bold text-bakery-ink">Para hoje</h2>
-            <a href="{{ route('orders.index') }}" wire:navigate class="text-sm font-semibold text-bakery-accent hover:underline">
-                Ver agenda
+            <a
+                href="{{ route('orders.create') }}"
+                wire:navigate
+                class="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-bakery-accent px-6 text-base font-semibold text-white transition hover:bg-bakery-accent-dark sm:w-auto"
+            >
+                <flux:icon.plus variant="solid" class="size-5" />
+                Nova encomenda
             </a>
         </div>
 
-        @if ($todayOrders->isEmpty())
-            <div class="rounded-2xl border border-bakery-border bg-bakery-surface p-5 text-sm text-bakery-muted">
-                Nenhuma encomenda marcada para hoje.
+        <div class="grid grid-cols-1 divide-y divide-bakery-border rounded-xl border border-bakery-border bg-bakery-bg sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <div class="px-4 py-3">
+                <p class="text-xs font-semibold text-bakery-muted">Vendas do mês</p>
+                <p class="mt-1 text-xl font-bold tabular-nums text-bakery-ink">{{ $money::format($monthSalesCents) }}</p>
             </div>
-        @else
-            <div class="divide-y divide-bakery-border overflow-hidden rounded-2xl border border-bakery-border bg-bakery-surface">
-                @foreach ($todayOrders as $order)
+            <div class="px-4 py-3">
+                <p class="text-xs font-semibold text-bakery-muted">Sinais a receber</p>
+                <p class="mt-1 text-xl font-bold tabular-nums {{ $pendingDepositsCents > 0 ? 'text-bakery-warning' : 'text-bakery-ink' }}">
+                    {{ $money::format($pendingDepositsCents) }}
+                </p>
+            </div>
+            <div class="px-4 py-3">
+                <p class="text-xs font-semibold text-bakery-muted">Restante a receber</p>
+                <p class="mt-1 text-xl font-bold tabular-nums {{ $pendingBalanceCents > 0 ? 'text-bakery-accent' : 'text-bakery-ink' }}">
+                    {{ $money::format($pendingBalanceCents) }}
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section class="flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-bakery-ink">Para hoje</h2>
+                <a href="{{ route('orders.index') }}" wire:navigate class="text-sm font-semibold text-bakery-accent hover:underline">
+                    Ver agenda
+                </a>
+            </div>
+
+            @if ($todayOrders->isEmpty())
+                <div class="rounded-xl border border-bakery-border bg-bakery-surface p-4 text-sm text-bakery-muted">
+                    Nenhuma encomenda marcada para hoje.
+                </div>
+            @else
+                <div class="divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface">
+                    @foreach ($todayOrders as $order)
+                        <a
+                            wire:key="home-today-{{ $order->id }}"
+                            href="{{ route('orders.show', $order) }}"
+                            wire:navigate
+                            class="flex min-h-[60px] items-center justify-between gap-3 px-4 py-3 transition hover:bg-bakery-surface-muted"
+                        >
+                            <div class="min-w-0">
+                                <p class="truncate text-base font-semibold text-bakery-ink">{{ $order->customer->name }}</p>
+                                <p class="truncate text-sm text-bakery-muted tabular-nums">
+                                    {{ $order->delivery_at->format('H:i') }} · {{ $order->items->pluck('product_name')->implode(', ') }}
+                                </p>
+                            </div>
+                            <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-bold {{ $order->status->badgeClasses() }}">
+                                {{ $order->status->label() }}
+                            </span>
+                        </a>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+
+        <section class="flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-bakery-ink">Para amanhã</h2>
+                <span class="text-xs font-semibold tabular-nums text-bakery-muted">{{ today()->addDay()->format('d/m') }}</span>
+            </div>
+
+            @if ($tomorrowOrders->isEmpty())
+                <div class="rounded-xl border border-bakery-border bg-bakery-surface p-4 text-sm text-bakery-muted">
+                    Nenhuma encomenda marcada para amanhã.
+                </div>
+            @else
+                <div class="divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface">
+                    @foreach ($tomorrowOrders as $order)
+                        <a
+                            wire:key="home-tomorrow-{{ $order->id }}"
+                            href="{{ route('orders.show', $order) }}"
+                            wire:navigate
+                            class="flex min-h-[60px] items-center justify-between gap-3 px-4 py-3 transition hover:bg-bakery-surface-muted"
+                        >
+                            <div class="min-w-0">
+                                <p class="truncate text-base font-semibold text-bakery-ink">{{ $order->customer->name }}</p>
+                                <p class="truncate text-sm text-bakery-muted tabular-nums">
+                                    {{ $order->delivery_at->format('H:i') }} · {{ $order->items->pluck('product_name')->implode(', ') }}
+                                </p>
+                            </div>
+                            <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-bold {{ $order->status->badgeClasses() }}">
+                                {{ $order->status->label() }}
+                            </span>
+                        </a>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+    </div>
+
+    @if ($pendingDepositOrders->isNotEmpty() || $pendingBalanceOrders->isNotEmpty())
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            @if ($pendingDepositOrders->isNotEmpty())
+                <section class="flex flex-col gap-2.5">
+                    <h2 class="text-base font-bold text-bakery-ink">Falta pagar sinal</h2>
+                    <div class="divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface">
+                        @foreach ($pendingDepositOrders as $order)
+                            <a
+                                wire:key="home-dep-{{ $order->id }}"
+                                href="{{ route('orders.show', $order) }}"
+                                wire:navigate
+                                class="flex min-h-[56px] items-center justify-between gap-3 px-4 py-3 transition hover:bg-bakery-surface-muted"
+                            >
+                                <div class="min-w-0">
+                                    <p class="truncate text-base font-semibold text-bakery-ink">{{ $order->customer->name }}</p>
+                                    <p class="text-xs text-bakery-muted tabular-nums">Entrega {{ $order->delivery_at->format('d/m \à\s H:i') }}</p>
+                                </div>
+                                <span class="shrink-0 text-sm font-bold tabular-nums text-bakery-warning">
+                                    {{ $money::format($order->deposit_cents) }}
+                                </span>
+                            </a>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+
+            @if ($pendingBalanceOrders->isNotEmpty())
+                <section class="flex flex-col gap-2.5">
+                    <h2 class="text-base font-bold text-bakery-ink">Falta pagar restante</h2>
+                    <div class="divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface">
+                        @foreach ($pendingBalanceOrders as $order)
+                            <a
+                                wire:key="home-bal-{{ $order->id }}"
+                                href="{{ route('orders.show', $order) }}"
+                                wire:navigate
+                                class="flex min-h-[56px] items-center justify-between gap-3 px-4 py-3 transition hover:bg-bakery-surface-muted"
+                            >
+                                <div class="min-w-0">
+                                    <p class="truncate text-base font-semibold text-bakery-ink">{{ $order->customer->name }}</p>
+                                    <p class="text-xs text-bakery-muted tabular-nums">Entrega {{ $order->delivery_at->format('d/m \à\s H:i') }}</p>
+                                </div>
+                                <span class="shrink-0 text-sm font-bold tabular-nums text-bakery-accent">
+                                    {{ $money::format($order->remainingCents()) }}
+                                </span>
+                            </a>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+        </div>
+    @endif
+
+    @if ($openRaffles->isNotEmpty())
+        <section class="flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-bakery-ink">Rifa em andamento</h2>
+                <a href="{{ route('raffles.index') }}" wire:navigate class="text-sm font-semibold text-bakery-accent hover:underline">
+                    Ver rifas
+                </a>
+            </div>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                @foreach ($openRaffles as $raffle)
+                    @php($sold = $raffle->paid_count + $raffle->reserved_count)
                     <a
-                        wire:key="home-order-{{ $order->id }}"
-                        href="{{ route('orders.show', $order) }}"
+                        wire:key="home-raffle-{{ $raffle->id }}"
+                        href="{{ route('raffles.show', $raffle) }}"
                         wire:navigate
-                        class="flex min-h-[64px] items-center justify-between gap-3 px-4 py-3 hover:bg-bakery-surface-muted"
+                        class="flex flex-col gap-2 rounded-xl border border-bakery-border bg-bakery-surface p-4 transition hover:bg-bakery-surface-muted"
                     >
-                        <div class="min-w-0">
-                            <p class="truncate text-base font-bold text-bakery-ink">{{ $order->customer->name }}</p>
-                            <p class="truncate text-sm text-bakery-muted tabular-nums">
-                                {{ $order->delivery_at->format('H:i') }} · {{ $order->items->pluck('product_name')->implode(', ') }}
-                            </p>
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="truncate text-base font-bold text-bakery-ink">{{ $raffle->title }}</p>
+                            <span class="shrink-0 text-sm font-bold tabular-nums text-bakery-success">
+                                {{ $money::format($raffle->paid_count * $raffle->ticket_price_cents) }}
+                            </span>
                         </div>
-                        <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-bold {{ $order->status->badgeClasses() }}">
-                            {{ $order->status->label() }}
-                        </span>
+                        <p class="text-xs text-bakery-muted tabular-nums">
+                            {{ $raffle->paid_count }} pagos · {{ $sold }}/{{ $raffle->total_numbers }} ocupados · Sorteio {{ $raffle->draw_date->format('d/m') }}
+                        </p>
                     </a>
                 @endforeach
             </div>
-        @endif
-    </section>
-
-    <section class="grid grid-cols-2 gap-3">
-        <a href="{{ route('customers.index') }}" wire:navigate class="flex min-h-[56px] items-center gap-3 rounded-2xl border border-bakery-border bg-bakery-surface px-4 text-sm font-bold text-bakery-ink hover:bg-bakery-surface-muted">
-            <flux:icon.users variant="solid" class="size-5 shrink-0 text-bakery-success" />
-            Clientes
-        </a>
-        <a href="{{ route('raffles.index') }}" wire:navigate class="flex min-h-[56px] items-center gap-3 rounded-2xl border border-bakery-border bg-bakery-surface px-4 text-sm font-bold text-bakery-ink hover:bg-bakery-surface-muted">
-            <flux:icon.ticket variant="solid" class="size-5 shrink-0 text-bakery-warning" />
-            Rifa
-        </a>
-    </section>
+        </section>
+    @endif
 </div>
