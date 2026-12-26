@@ -144,7 +144,7 @@ new #[Layout('layouts::app')] #[Title('Rifas e Pix premiado')] class extends Com
 
                     @if ($raffle->isDrawn())
                         <p class="rounded-xl bg-bakery-success-soft px-3 py-2 text-sm font-bold text-bakery-success">
-                            Ganhador: nº {{ str_pad((string) $raffle->winner_number, 2, '0', STR_PAD_LEFT) }} — {{ $raffle->winner_name }}
+                            Ganhador: nº {{ str_pad((string) $raffle->winner_number, 2, '0', STR_PAD_LEFT) }} · {{ $raffle->winner_name }}
                         </p>
                     @else
                         <div class="flex flex-col gap-1.5">

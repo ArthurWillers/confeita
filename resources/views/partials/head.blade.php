@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="Confeita" />
 
 <title>
-    {{ filled($title ?? null) ? $title.' — '.config('app.name', 'Confeita') : config('app.name', 'Confeita') }}
+    {{ filled($title ?? null) ? $title.' · '.config('app.name', 'Confeita') : config('app.name', 'Confeita') }}
 </title>
 
 <link rel="manifest" href="/manifest.webmanifest">

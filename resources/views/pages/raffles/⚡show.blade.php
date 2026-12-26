@@ -383,7 +383,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                                     {{ $prize->position }}º prêmio · {{ $prize->description }}
                                 </p>
                                 <p class="text-base font-bold tabular-nums">
-                                    Nº {{ $prize->formattedWinnerNumber() }} — {{ $prize->winner_name }}
+                                    Nº {{ $prize->formattedWinnerNumber() }} · {{ $prize->winner_name }}
                                 </p>
                             </div>
                             @if (! empty($prizeWinnerWaUrls[$prize->id]))
@@ -396,7 +396,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                     @endforeach
                 @else
                     <p class="text-lg font-bold">
-                        Ganhador: nº {{ str_pad((string) $raffle->winner_number, 2, '0', STR_PAD_LEFT) }} — {{ $raffle->winner_name }}
+                        Ganhador: nº {{ str_pad((string) $raffle->winner_number, 2, '0', STR_PAD_LEFT) }} · {{ $raffle->winner_name }}
                     </p>
                 @endif
                 <p class="text-xs tabular-nums opacity-90">
@@ -476,7 +476,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                 wire:key="ticket-{{ $ticket->id }}"
                 wire:click="tapNumber({{ $ticket->number }})"
                 class="flex min-h-[54px] flex-col items-center justify-center rounded-xl border px-1 py-1 text-base font-bold leading-tight tabular-nums transition {{ $classes }}"
-                aria-label="Número {{ $ticket->formattedNumber() }} — {{ $ticket->status->label() }}{{ $firstName !== '' ? ' — '.$ticket->buyer_name : '' }}"
+                aria-label="Número {{ $ticket->formattedNumber() }}, {{ $ticket->status->label() }}{{ $firstName !== '' ? ', '.$ticket->buyer_name : '' }}"
             >
                 <span>{{ $ticket->formattedNumber() }}</span>
                 @if ($firstName !== '')

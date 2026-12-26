@@ -140,8 +140,8 @@ new #[Layout('layouts::app')] #[Title('Clientes')] class extends Component
                                 </a>
                             </td>
                             <td class="px-4 py-3.5 tabular-nums text-bakery-muted">{{ Phone::format($customer->phone) }}</td>
-                            <td class="px-4 py-3.5 tabular-nums text-bakery-muted">{{ $customer->birthday?->format('d/m') ?? '—' }}</td>
-                            <td class="max-w-xs truncate px-4 py-3.5 text-bakery-muted">{{ $customer->notes ?: '—' }}</td>
+                            <td class="px-4 py-3.5 tabular-nums text-bakery-muted">{{ $customer->birthday?->format('d/m') ?? '-' }}</td>
+                            <td class="max-w-xs truncate px-4 py-3.5 text-bakery-muted">{{ $customer->notes ?: '-' }}</td>
                             <td class="px-4 py-3.5 text-right">
                                 <a href="{{ route('customers.show', $customer) }}" wire:navigate class="inline-flex min-h-[36px] items-center font-semibold text-bakery-accent hover:underline">
                                     Abrir

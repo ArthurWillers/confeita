@@ -194,3 +194,16 @@ select:focus[data-flux-control][data-invalid] {
 [x-cloak] {
     display: none !important;
 }
+
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-bakery-input-border) transparent;
+}
+
+aside nav {
+    scrollbar-width: none;
+}
+
+aside nav::-webkit-scrollbar {
+    display: none;
+}

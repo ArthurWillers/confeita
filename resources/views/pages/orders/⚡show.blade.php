@@ -166,7 +166,7 @@ new #[Layout('layouts::app')] #[Title('Detalhes da encomenda')] class extends Co
                 <div wire:key="detail-item-{{ $item->id }}" class="flex items-start justify-between gap-3 py-3">
                     <div class="min-w-0">
                         <p class="text-base font-semibold text-bakery-ink">
-                            {{ $item->formattedQuantity() }} {{ $item->unit }} — {{ $item->product_name }}
+                            {{ $item->formattedQuantity() }} {{ $item->unit }} · {{ $item->product_name }}
                         </p>
                         @if (filled($item->notes))
                             <p class="mt-0.5 text-sm font-medium text-bakery-warning">{{ $item->notes }}</p>
