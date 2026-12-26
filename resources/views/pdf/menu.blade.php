@@ -1,11 +1,12 @@
 @php
     $formattedPhone = \App\Support\Phone::format($setting->whatsapp);
+    $updatedLabel = $generatedAt ?? now('America/Sao_Paulo')->format('d/m/Y \à\s H:i');
 @endphp
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
     <meta charset="utf-8">
-    <title>Cardápio — {{ $setting->bakery_name }}</title>
+    <title>Cardápio - {{ $setting->bakery_name }}</title>
     <style>
         @page {
             margin: 0;
@@ -15,95 +16,97 @@
             background: #FAF7F8;
             color: #22161B;
             margin: 0;
-            padding: 28px 32px;
+            padding: 18px 18px 24px 18px;
             font-size: 13px;
             line-height: 1.45;
         }
         .header {
             background: #9F2D45;
             color: #FFFFFF;
-            padding: 22px 24px;
+            padding: 20px 18px;
             border-radius: 14px;
-            margin-bottom: 20px;
+            margin-bottom: 16px;
         }
         .header h1 {
             margin: 0;
-            font-size: 24px;
+            font-size: 22px;
             font-weight: bold;
+            line-height: 1.15;
         }
         .header p {
             margin: 6px 0 0 0;
-            font-size: 12px;
+            font-size: 12.5px;
             color: #FAEBF0;
         }
         .section-title {
-            font-size: 15px;
+            font-size: 14px;
             font-weight: bold;
             color: #9F2D45;
-            margin: 14px 0 12px 0;
+            margin: 10px 0 12px 0;
             border-bottom: 1px solid #E5D9DF;
-            padding-bottom: 5px;
+            padding-bottom: 6px;
         }
         .card {
             background: #FFFFFF;
             border: 1px solid #E5D9DF;
             border-radius: 12px;
-            padding: 13px 16px;
-            margin-bottom: 10px;
+            padding: 12px;
+            margin-bottom: 12px;
             page-break-inside: avoid;
         }
-        .card-table {
+        .photo-full {
+            width: 100%;
+            height: 150px;
+            object-fit: cover;
+            border-radius: 8px;
+            border: 1px solid #E5D9DF;
+            margin-bottom: 10px;
+            display: block;
+        }
+        .card-row {
             width: 100%;
             border-collapse: collapse;
         }
-        .card-table td {
-            vertical-align: middle;
-        }
-        .photo-cell {
-            width: 76px;
-            padding-right: 12px;
-        }
-        .photo {
-            width: 68px;
-            height: 68px;
-            object-fit: cover;
-            border-radius: 10px;
-            border: 1px solid #E5D9DF;
+        .card-row td {
+            vertical-align: top;
         }
         .product-name {
-            font-size: 15px;
+            font-size: 16px;
             font-weight: bold;
             color: #22161B;
             margin: 0;
+            line-height: 1.2;
         }
         .product-desc {
-            font-size: 11.5px;
+            font-size: 12.5px;
             color: #5C4952;
-            margin: 3px 0 0 0;
-        }
-        .product-lead {
-            font-size: 10.5px;
-            color: #8F4E00;
             margin: 4px 0 0 0;
         }
+        .product-lead {
+            font-size: 11.5px;
+            color: #8F4E00;
+            font-weight: bold;
+            margin: 6px 0 0 0;
+        }
         .price-cell {
-            width: 120px;
+            width: 112px;
             text-align: right;
             white-space: nowrap;
+            padding-left: 8px;
         }
         .price {
-            font-size: 16px;
+            font-size: 17px;
             font-weight: bold;
             color: #9F2D45;
             margin: 0;
         }
         .unit {
-            font-size: 10.5px;
+            font-size: 11px;
             color: #5C4952;
             margin: 2px 0 0 0;
         }
         .footer {
-            margin-top: 20px;
+            margin-top: 16px;
             padding-top: 12px;
             border-top: 1px solid #E5D9DF;
             font-size: 11.5px;
@@ -126,10 +129,10 @@
         <p>
             Cardápio
             @if ($formattedPhone !== '')
-                &nbsp;&middot;&nbsp; WhatsApp: {{ $formattedPhone }}
+                <br>WhatsApp: {{ $formattedPhone }}
             @endif
             @if (filled($setting->pix_key))
-                &nbsp;&middot;&nbsp; Pix: {{ $setting->pix_key }}
+                <br>Pix: {{ $setting->pix_key }}
             @endif
         </p>
     </div>
@@ -141,13 +144,11 @@
     @else
         @foreach ($products as $item)
             <div class="card">
-                <table class="card-table">
+                @if ($item['photo_uri'])
+                    <img src="{{ $item['photo_uri'] }}" alt="{{ $item['product']->name }}" class="photo-full">
+                @endif
+                <table class="card-row">
                     <tr>
-                        @if ($item['photo_uri'])
-                            <td class="photo-cell">
-                                <img src="{{ $item['photo_uri'] }}" alt="{{ $item['product']->name }}" class="photo">
-                            </td>
-                        @endif
                         <td>
                             <p class="product-name">{{ $item['product']->name }}</p>
                             @if (filled($item['product']->description))
@@ -155,7 +156,7 @@
                             @endif
                             @if ($item['product']->min_lead_days > 0)
                                 <p class="product-lead">
-                                    Encomendar com {{ $item['product']->min_lead_days }} {{ $item['product']->min_lead_days === 1 ? 'dia' : 'dias' }} de antecedência
+                                    Pedir com {{ $item['product']->min_lead_days }} {{ $item['product']->min_lead_days === 1 ? 'dia' : 'dias' }} de antecedência
                                 </p>
                             @endif
                         </td>
@@ -172,9 +173,9 @@
     <div class="footer">
         Peça pelo WhatsApp com antecedência.
         @if ($formattedPhone !== '')
-            Contato: {{ $formattedPhone }}.
+            <br>Contato: {{ $formattedPhone }}
         @endif
-        Atualizado em {{ now()->format('d/m/Y') }}.
+        <br>Atualizado em {{ $updatedLabel }} (horário de Brasília)
     </div>
 </body>
 </html>

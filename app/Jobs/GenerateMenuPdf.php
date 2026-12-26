@@ -51,7 +51,8 @@ class GenerateMenuPdf implements ShouldQueue
         $pdf = Pdf::loadView('pdf.menu', [
             'setting' => $setting,
             'products' => $products,
-        ])->setPaper('a4', 'portrait');
+            'generatedAt' => now('America/Sao_Paulo')->format('d/m/Y \à\s H:i'),
+        ])->setPaper([0, 0, 390, 780], 'portrait');
 
         $path = 'cardapio.pdf';
         Storage::disk('public')->put($path, $pdf->output());
