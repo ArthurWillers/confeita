@@ -1,0 +1,42 @@
+<?php
+
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+
+new #[Layout('layouts::app')] #[Title('Mais')] class extends Component {};
+?>
+
+<div class="flex flex-col gap-3">
+    <a
+        href="{{ route('profile.edit') }}"
+        wire:navigate
+        class="flex min-h-[60px] items-center justify-between rounded-2xl border border-bakery-border bg-bakery-surface px-4 text-base font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
+    >
+        <span class="flex items-center gap-3">
+            <flux:icon.user-circle variant="solid" class="size-6 text-bakery-muted" />
+            Minha conta
+        </span>
+        <flux:icon.chevron-right variant="solid" class="size-5 text-bakery-muted" />
+    </a>
+
+    <a
+        href="{{ route('onboarding') }}"
+        wire:navigate
+        class="flex min-h-[60px] items-center justify-between rounded-2xl border border-bakery-border bg-bakery-surface px-4 text-base font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
+    >
+        <span class="flex items-center gap-3">
+            <flux:icon.sparkles variant="solid" class="size-6 text-bakery-muted" />
+            Refazer configuração inicial
+        </span>
+        <flux:icon.chevron-right variant="solid" class="size-5 text-bakery-muted" />
+    </a>
+
+    <form method="POST" action="{{ route('logout') }}" class="pt-3">
+        @csrf
+        <flux:button type="submit" class="w-full !text-bakery-danger font-semibold">
+            <flux:icon.arrow-right-start-on-rectangle variant="solid" class="size-5" />
+            Sair
+        </flux:button>
+    </form>
+</div>

@@ -1,0 +1,44 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\BakerySetting;
+use App\Models\User;
+use App\Services\DemoDataManager;
+use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use Illuminate\Database\Seeder;
+
+class DatabaseSeeder extends Seeder
+{
+    use WithoutModelEvents;
+
+    public function run(): void
+    {
+        if (User::query()->doesntExist()) {
+            User::factory()->create([
+                'name' => 'Dona Maria',
+                'email' => 'dona@confeita.local',
+                'password' => 'confeita123',
+            ]);
+        }
+
+        $setting = BakerySetting::current();
+
+        if ($setting->onboarding_completed_at === null) {
+            $setting->update([
+                'bakery_name' => 'Doces da Maria',
+                'owner_name' => 'Maria',
+                'whatsapp' => '11999998888',
+                'pix_key' => '11999998888',
+                'pix_city' => 'Sao Paulo',
+                'categories' => ['bolos', 'doces', 'tortas'],
+                'working_days' => [2, 3, 4, 5, 6],
+                'daily_order_limit' => 5,
+                'default_margin_percent' => 100,
+                'onboarding_completed_at' => now(),
+            ]);
+        }
+
+        app(DemoDataManager::class)->seed();
+    }
+}

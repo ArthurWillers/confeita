@@ -1,0 +1,24 @@
+<?php
+
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', function () {
+    return Auth::check()
+        ? redirect()->route('dashboard')
+        : redirect()->route('login');
+})->name('home');
+
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::livewire('onboarding', 'pages::onboarding')->name('onboarding');
+});
+
+Route::middleware(['auth', 'verified', 'onboarded'])->group(function () {
+    Route::livewire('inicio', 'pages::dashboard')->name('dashboard');
+    Route::livewire('encomendas', 'pages::orders.index')->name('orders.index');
+    Route::livewire('clientes', 'pages::customers.index')->name('customers.index');
+    Route::livewire('rifas', 'pages::raffles.index')->name('raffles.index');
+    Route::livewire('mais', 'pages::more')->name('more');
+});
+
+require __DIR__.'/settings.php';

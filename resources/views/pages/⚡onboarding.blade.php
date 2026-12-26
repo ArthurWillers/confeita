@@ -1,0 +1,360 @@
+<?php
+
+use App\Models\BakerySetting;
+use App\Services\DemoDataManager;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+
+new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inicial')] class extends Component
+{
+    public int $step = 1;
+
+    public int $totalSteps = 7;
+
+    public string $bakery_name = '';
+
+    public string $owner_name = '';
+
+    public string $whatsapp = '';
+
+    public string $pix_key = '';
+
+    /** @var array<int, string> */
+    public array $categories = ['bolos', 'doces'];
+
+    /** @var array<int, int> */
+    public array $working_days = [2, 3, 4, 5, 6];
+
+    public int $daily_order_limit = 5;
+
+    public function mount(): void
+    {
+        $setting = BakerySetting::current();
+        $this->bakery_name = $setting->bakery_name === 'Minha Confeitaria' ? '' : $setting->bakery_name;
+        $this->owner_name = $setting->owner_name;
+        $this->whatsapp = $setting->whatsapp;
+        $this->pix_key = $setting->pix_key;
+        $this->categories = $setting->categories ?? ['bolos', 'doces'];
+        $this->working_days = $setting->working_days ?? [2, 3, 4, 5, 6];
+        $this->daily_order_limit = max(1, $setting->daily_order_limit);
+    }
+
+    public function toggleCategory(string $category): void
+    {
+        if (in_array($category, $this->categories, true)) {
+            $this->categories = array_values(array_filter(
+                $this->categories,
+                fn (string $item): bool => $item !== $category,
+            ));
+
+            return;
+        }
+
+        $this->categories[] = $category;
+    }
+
+    public function toggleDay(int $day): void
+    {
+        if (in_array($day, $this->working_days, true)) {
+            $this->working_days = array_values(array_filter(
+                $this->working_days,
+                fn (int $item): bool => $item !== $day,
+            ));
+
+            return;
+        }
+
+        $this->working_days[] = $day;
+        sort($this->working_days);
+    }
+
+    public function nextStep(): void
+    {
+        if ($this->step === 1) {
+            $this->validate(['bakery_name' => ['required', 'string', 'max:100']], [
+                'bakery_name.required' => 'Escreva o nome da sua confeitaria.',
+            ]);
+        }
+
+        if ($this->step === 2) {
+            $this->validate(['owner_name' => ['required', 'string', 'max:80']], [
+                'owner_name.required' => 'Escreva o seu nome.',
+            ]);
+        }
+
+        if ($this->step === 6) {
+            $this->validate(['daily_order_limit' => ['required', 'integer', 'min:1', 'max:100']]);
+        }
+
+        if ($this->step < $this->totalSteps) {
+            $this->step++;
+        }
+    }
+
+    public function previousStep(): void
+    {
+        if ($this->step > 1) {
+            $this->step--;
+        }
+    }
+
+    public function finish(bool $withDemoData = false): void
+    {
+        $setting = BakerySetting::current();
+        $setting->update([
+            'bakery_name' => trim($this->bakery_name) !== '' ? trim($this->bakery_name) : 'Minha Confeitaria',
+            'owner_name' => trim($this->owner_name),
+            'whatsapp' => trim($this->whatsapp),
+            'pix_key' => trim($this->pix_key),
+            'categories' => $this->categories !== [] ? array_values($this->categories) : ['bolos'],
+            'working_days' => $this->working_days !== [] ? array_values($this->working_days) : [1, 2, 3, 4, 5, 6],
+            'daily_order_limit' => max(1, min(100, $this->daily_order_limit)),
+            'onboarding_completed_at' => now(),
+        ]);
+
+        if ($withDemoData) {
+            app(DemoDataManager::class)->seed();
+        }
+
+        session()->flash('status', 'Tudo pronto! Sua confeitaria já está configurada.');
+
+        $this->redirectRoute('dashboard', navigate: true);
+    }
+
+    public function skip(): void
+    {
+        $setting = BakerySetting::current();
+        $setting->update([
+            'onboarding_completed_at' => now(),
+        ]);
+
+        $this->redirectRoute('dashboard', navigate: true);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function availableCategories(): array
+    {
+        return [
+            'bolos' => 'Bolos',
+            'doces' => 'Doces e brigadeiros',
+            'salgados' => 'Salgados',
+            'tortas' => 'Tortas',
+            'sobremesas' => 'Sobremesas',
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function availableDays(): array
+    {
+        return [
+            1 => 'Seg',
+            2 => 'Ter',
+            3 => 'Qua',
+            4 => 'Qui',
+            5 => 'Sex',
+            6 => 'Sáb',
+            0 => 'Dom',
+        ];
+    }
+};
+?>
+
+<div class="mx-auto flex max-w-lg flex-col gap-6 pt-2">
+    <div class="flex items-center justify-between gap-4">
+        <div class="flex-1">
+            <div class="flex items-center justify-between text-xs font-semibold text-bakery-muted">
+                <span>Passo {{ $step }} de {{ $totalSteps }}</span>
+                <span>{{ (int) round(($step / $totalSteps) * 100) }}%</span>
+            </div>
+            <div class="mt-2 h-2 overflow-hidden rounded-full bg-bakery-surface-muted">
+                <div
+                    class="h-full rounded-full bg-bakery-accent transition-all duration-300"
+                    style="width: {{ ($step / $totalSteps) * 100 }}%"
+                ></div>
+            </div>
+        </div>
+
+        <button
+            type="button"
+            wire:click="skip"
+            class="min-h-[48px] shrink-0 rounded-xl px-3 text-sm font-semibold text-bakery-muted hover:text-bakery-ink"
+        >
+            Pular
+        </button>
+    </div>
+
+    <div class="rounded-2xl border border-bakery-border bg-bakery-surface p-6">
+        @if ($step === 1)
+            <div class="flex flex-col gap-4">
+                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é o nome da sua confeitaria?</h1>
+                <p class="text-base text-bakery-muted">Esse nome aparece no topo do app e no cardápio em PDF.</p>
+                <flux:input
+                    wire:model="bakery_name"
+                    placeholder="Ex: Doces da Maria"
+                    autofocus
+                    class="text-lg"
+                />
+                <flux:error name="bakery_name" />
+            </div>
+        @elseif ($step === 2)
+            <div class="flex flex-col gap-4">
+                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Como você quer ser chamada?</h1>
+                <p class="text-base text-bakery-muted">Seu nome entra nas mensagens prontas para os clientes.</p>
+                <flux:input
+                    wire:model="owner_name"
+                    placeholder="Ex: Maria"
+                    autofocus
+                    class="text-lg"
+                />
+                <flux:error name="owner_name" />
+            </div>
+        @elseif ($step === 3)
+            <div class="flex flex-col gap-4">
+                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é o seu WhatsApp?</h1>
+                <p class="text-base text-bakery-muted">Com DDD. Vai aparecer no cardápio para o cliente pedir.</p>
+                <flux:input
+                    wire:model="whatsapp"
+                    type="tel"
+                    inputmode="tel"
+                    placeholder="(11) 99999-8888"
+                    autofocus
+                    class="text-lg"
+                />
+            </div>
+        @elseif ($step === 4)
+            <div class="flex flex-col gap-4">
+                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Qual é a sua chave Pix?</h1>
+                <p class="text-base text-bakery-muted">Pode ser telefone, CPF, e-mail ou chave aleatória. Se não quiser agora, deixe em branco.</p>
+                <flux:input
+                    wire:model="pix_key"
+                    placeholder="Sua chave Pix"
+                    autofocus
+                    class="text-lg"
+                />
+            </div>
+        @elseif ($step === 5)
+            <div class="flex flex-col gap-4">
+                <h1 class="text-2xl font-bold leading-tight text-bakery-ink">O que você vende?</h1>
+                <p class="text-base text-bakery-muted">Toque nas opções que fazem parte do seu trabalho.</p>
+                <div class="grid grid-cols-1 gap-3">
+                    @foreach ($this->availableCategories() as $key => $label)
+                        @php($selected = in_array($key, $categories, true))
+                        <button
+                            type="button"
+                            wire:key="cat-{{ $key }}"
+                            wire:click="toggleCategory('{{ $key }}')"
+                            aria-pressed="{{ $selected ? 'true' : 'false' }}"
+                            class="flex min-h-[56px] w-full items-center justify-between rounded-xl border px-4 text-left text-base font-semibold transition {{ $selected ? 'border-bakery-accent bg-bakery-accent-soft text-bakery-accent' : 'border-bakery-border bg-bakery-bg text-bakery-ink hover:bg-bakery-surface-muted' }}"
+                        >
+                            <span>{{ $label }}</span>
+                            <flux:icon.check-circle variant="solid" class="size-6 shrink-0 {{ $selected ? 'text-bakery-accent' : 'text-bakery-border' }}" />
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+        @elseif ($step === 6)
+            <div class="flex flex-col gap-5">
+                <div>
+                    <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Dias e limite de encomendas</h1>
+                    <p class="mt-1 text-base text-bakery-muted">Escolha os dias em que você aceita pedidos e o máximo por dia.</p>
+                </div>
+
+                <div class="grid grid-cols-4 gap-2.5 sm:grid-cols-7">
+                    @foreach ($this->availableDays() as $dayNum => $dayLabel)
+                        @php($daySelected = in_array($dayNum, $working_days, true))
+                        <button
+                            type="button"
+                            wire:key="day-{{ $dayNum }}"
+                            wire:click="toggleDay({{ $dayNum }})"
+                            aria-pressed="{{ $daySelected ? 'true' : 'false' }}"
+                            class="flex min-h-[52px] items-center justify-center rounded-xl border text-sm font-bold transition {{ $daySelected ? 'border-bakery-accent bg-bakery-accent text-white' : 'border-bakery-border bg-bakery-bg text-bakery-ink' }}"
+                        >
+                            {{ $dayLabel }}
+                        </button>
+                    @endforeach
+                </div>
+
+                <flux:field>
+                    <flux:label>Quantas encomendas por dia no máximo?</flux:label>
+                    <div class="flex items-center gap-3">
+                        <flux:button
+                            type="button"
+                            wire:click="$set('daily_order_limit', {{ max(1, $daily_order_limit - 1) }})"
+                            class="!w-14 !px-0 text-xl font-bold"
+                            aria-label="Diminuir limite"
+                        >
+                            −
+                        </flux:button>
+                        <div class="flex min-h-[48px] flex-1 items-center justify-center rounded-xl border border-bakery-border bg-bakery-bg text-xl font-bold tabular-nums text-bakery-ink">
+                            {{ $daily_order_limit }}
+                        </div>
+                        <flux:button
+                            type="button"
+                            wire:click="$set('daily_order_limit', {{ min(100, $daily_order_limit + 1) }})"
+                            class="!w-14 !px-0 text-xl font-bold"
+                            aria-label="Aumentar limite"
+                        >
+                            +
+                        </flux:button>
+                    </div>
+                    <flux:error name="daily_order_limit" />
+                </flux:field>
+            </div>
+        @else
+            <div class="flex flex-col gap-5">
+                <div>
+                    <h1 class="text-2xl font-bold leading-tight text-bakery-ink">Tudo quase pronto!</h1>
+                    <p class="mt-1 text-base text-bakery-muted">
+                        Você quer começar com dados de exemplo para testar as telas? Dá para apagar tudo depois nas configurações.
+                    </p>
+                </div>
+
+                <div class="flex flex-col gap-3">
+                    <flux:button
+                        type="button"
+                        wire:click="finish(true)"
+                        variant="primary"
+                        class="w-full !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark text-base font-semibold"
+                    >
+                        Começar com dados de exemplo
+                    </flux:button>
+
+                    <flux:button
+                        type="button"
+                        wire:click="finish(false)"
+                        class="w-full text-base font-semibold"
+                    >
+                        Começar com a confeitaria vazia
+                    </flux:button>
+                </div>
+            </div>
+        @endif
+    </div>
+
+    @if ($step < $totalSteps)
+        <div class="flex items-center gap-3">
+            @if ($step > 1)
+                <flux:button type="button" wire:click="previousStep" class="flex-1 text-base font-semibold">
+                    Voltar
+                </flux:button>
+            @endif
+            <flux:button
+                type="button"
+                wire:click="nextStep"
+                variant="primary"
+                class="flex-1 !bg-bakery-accent !text-white hover:!bg-bakery-accent-dark text-base font-semibold"
+            >
+                Continuar
+            </flux:button>
+        </div>
+    @else
+        <flux:button type="button" wire:click="previousStep" class="w-full text-base font-semibold">
+            Voltar
+        </flux:button>
+    @endif
+</div>

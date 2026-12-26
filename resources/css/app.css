@@ -1,0 +1,95 @@
+@import 'tailwindcss';
+@import '../../vendor/livewire/flux/dist/flux.css';
+
+@source '../views';
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../vendor/livewire/flux/stubs/**/*.blade.php';
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+
+    --color-bakery-bg: #FBF8F4;
+    --color-bakery-surface: #FFFFFF;
+    --color-bakery-surface-muted: #F4EDE4;
+    --color-bakery-border: #E5D9CC;
+    --color-bakery-ink: #241A15;
+    --color-bakery-muted: #665247;
+    --color-bakery-accent: #A63A50;
+    --color-bakery-accent-dark: #872D3F;
+    --color-bakery-accent-soft: #F9EAEF;
+    --color-bakery-success: #1E6B45;
+    --color-bakery-success-soft: #E8F5EE;
+    --color-bakery-warning: #9A5500;
+    --color-bakery-warning-soft: #FEF3DF;
+    --color-bakery-danger: #B42318;
+    --color-bakery-danger-soft: #FEECEB;
+
+    --color-zinc-50: #FBF8F4;
+    --color-zinc-100: #F4EDE4;
+    --color-zinc-200: #E5D9CC;
+    --color-zinc-300: #D5C5B5;
+    --color-zinc-400: #9C877A;
+    --color-zinc-500: #665247;
+    --color-zinc-600: #524138;
+    --color-zinc-700: #3E3029;
+    --color-zinc-800: #2C211B;
+    --color-zinc-900: #241A15;
+    --color-zinc-950: #17100C;
+
+    --color-accent: #A63A50;
+    --color-accent-content: #A63A50;
+    --color-accent-foreground: #FFFFFF;
+}
+
+@layer base {
+    html {
+        background-color: var(--color-bakery-bg);
+        color: var(--color-bakery-ink);
+        font-size: 16px;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        background-color: var(--color-bakery-bg);
+        color: var(--color-bakery-ink);
+    }
+
+    ::selection {
+        background-color: var(--color-bakery-accent-soft);
+        color: var(--color-bakery-ink);
+    }
+
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-bakery-border);
+    }
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+[data-flux-field]:not(ui-radio, ui-checkbox) {
+    @apply grid gap-1.5;
+}
+
+[data-flux-label] {
+    @apply !mb-0 !leading-tight !text-[15px] !font-semibold !text-bakery-ink;
+}
+
+[data-flux-button] {
+    min-height: 48px;
+}
+
+input:focus[data-flux-control],
+textarea:focus[data-flux-control],
+select:focus[data-flux-control] {
+    @apply outline-hidden ring-2 ring-bakery-accent ring-offset-2 ring-offset-bakery-bg;
+}
+
+[x-cloak] {
+    display: none !important;
+}
