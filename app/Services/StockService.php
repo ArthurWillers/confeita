@@ -1,0 +1,209 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Enums\OrderStatus;
+use App\Models\Ingredient;
+use App\Models\Order;
+use App\Models\StockMovement;
+use Illuminate\Support\Collection;
+
+class StockService
+{
+    /**
+     * Deduct ingredient stock for an order based on linked recipes.
+     * Never blocks production even if stock goes to zero.
+     */
+    public function deductForOrder(Order $order): int
+    {
+        $alreadyDeducted = StockMovement::query()
+            ->where('order_id', $order->id)
+            ->where('type', 'production')
+            ->exists();
+
+        if ($alreadyDeducted) {
+            return 0;
+        }
+
+        $order->loadMissing('items.product.ingredients.ingredient');
+        $movements = 0;
+
+        foreach ($order->items as $item) {
+            $product = $item->product;
+            if ($product === null) {
+                continue;
+            }
+
+            $yield = max(1, (int) $product->yield_quantity);
+            $factor = (float) $item->quantity / $yield;
+
+            foreach ($product->ingredients as $recipeLine) {
+                if ($recipeLine->ingredient_id === null || $recipeLine->ingredient === null) {
+                    continue;
+                }
+
+                $usedQty = (float) ($recipeLine->used_quantity ?? 0);
+                if ($usedQty <= 0) {
+                    continue;
+                }
+
+                $needed = round($usedQty * $factor, 2);
+                $ingredient = $recipeLine->ingredient;
+                $newStock = max(0.0, round((float) $ingredient->stock_quantity - $needed, 2));
+
+                $ingredient->update(['stock_quantity' => $newStock]);
+
+                StockMovement::query()->create([
+                    'ingredient_id' => $ingredient->id,
+                    'order_id' => $order->id,
+                    'type' => 'production',
+                    'quantity_delta' => -$needed,
+                    'reason' => 'producao',
+                    'notes' => "Encomenda #{$order->id} ({$item->product_name})",
+                ]);
+
+                $movements++;
+            }
+        }
+
+        return $movements;
+    }
+
+    public function markOutOfStock(Ingredient $ingredient): void
+    {
+        $previous = (float) $ingredient->stock_quantity;
+        $ingredient->update(['stock_quantity' => 0]);
+
+        StockMovement::query()->create([
+            'ingredient_id' => $ingredient->id,
+            'type' => 'out_of_stock',
+            'quantity_delta' => -$previous,
+            'reason' => 'acabou',
+            'notes' => 'Marcado como acabou',
+        ]);
+    }
+
+    public function adjust(Ingredient $ingredient, float $newQuantity, string $reason, ?string $notes = null): void
+    {
+        $sanitized = max(0.0, round($newQuantity, 2));
+        $delta = round($sanitized - (float) $ingredient->stock_quantity, 2);
+
+        $ingredient->update(['stock_quantity' => $sanitized]);
+
+        StockMovement::query()->create([
+            'ingredient_id' => $ingredient->id,
+            'type' => 'adjustment',
+            'quantity_delta' => $delta,
+            'reason' => $reason,
+            'notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
+        ]);
+    }
+
+    /**
+     * Ingredients running low based on recent 14-day usage (or at zero with active usage/recipes).
+     *
+     * @return Collection<int, array{ingredient: Ingredient, recent_usage: float, status: string}>
+     */
+    public function lowStockAlerts(): Collection
+    {
+        $recentUsageById = StockMovement::query()
+            ->where('quantity_delta', '<', 0)
+            ->where('created_at', '>=', now()->subDays(14))
+            ->selectRaw('ingredient_id, SUM(ABS(quantity_delta)) as total_used')
+            ->groupBy('ingredient_id')
+            ->pluck('total_used', 'ingredient_id');
+
+        return Ingredient::query()
+            ->withCount('recipeIngredients')
+            ->orderBy('name')
+            ->get()
+            ->map(function (Ingredient $ingredient) use ($recentUsageById): ?array {
+                $recentUsage = (float) ($recentUsageById[$ingredient->id] ?? 0);
+                $stock = (float) $ingredient->stock_quantity;
+
+                if ($stock <= 0 && ($recentUsage > 0 || $ingredient->recipe_ingredients_count > 0)) {
+                    return [
+                        'ingredient' => $ingredient,
+                        'recent_usage' => $recentUsage,
+                        'status' => 'acabou',
+                    ];
+                }
+
+                if ($recentUsage > 0 && $stock < $recentUsage) {
+                    return [
+                        'ingredient' => $ingredient,
+                        'recent_usage' => $recentUsage,
+                        'status' => 'acabando',
+                    ];
+                }
+
+                return null;
+            })
+            ->filter()
+            ->values();
+    }
+
+    /**
+     * Shopping list of missing ingredients for active orders in the next 7 days.
+     *
+     * @return array<int, array{ingredient: Ingredient, needed: float, stock: float, missing: float}>
+     */
+    public function weeklyShoppingList(): array
+    {
+        $orders = Order::query()
+            ->with('items.product.ingredients.ingredient')
+            ->whereBetween('delivery_at', [today()->startOfDay(), today()->addDays(7)->endOfDay()])
+            ->whereIn('status', [
+                OrderStatus::Pending->value,
+                OrderStatus::Confirmed->value,
+            ])
+            ->get();
+
+        $neededById = [];
+        $ingredientsMap = [];
+
+        foreach ($orders as $order) {
+            foreach ($order->items as $item) {
+                $product = $item->product;
+                if ($product === null) {
+                    continue;
+                }
+
+                $yield = max(1, (int) $product->yield_quantity);
+                $factor = (float) $item->quantity / $yield;
+
+                foreach ($product->ingredients as $line) {
+                    if ($line->ingredient_id === null || $line->ingredient === null || ($line->used_quantity ?? 0) <= 0) {
+                        continue;
+                    }
+
+                    $id = $line->ingredient_id;
+                    $ingredientsMap[$id] = $line->ingredient;
+                    $neededById[$id] = ($neededById[$id] ?? 0.0) + ((float) $line->used_quantity * $factor);
+                }
+            }
+        }
+
+        $list = [];
+        foreach ($neededById as $id => $needed) {
+            $ingredient = $ingredientsMap[$id];
+            $stock = (float) $ingredient->stock_quantity;
+            $missing = round($needed - $stock, 2);
+
+            if ($missing > 0) {
+                $list[] = [
+                    'ingredient' => $ingredient,
+                    'needed' => round($needed, 2),
+                    'stock' => $stock,
+                    'missing' => $missing,
+                ];
+            }
+        }
+
+        usort($list, fn (array $a, array $b): int => strcmp($a['ingredient']->name, $b['ingredient']->name));
+
+        return $list;
+    }
+}

@@ -1,8 +1,11 @@
 <?php
 
+use App\Enums\OrderStatus;
 use App\Models\BakerySetting;
 use App\Models\Ingredient;
 use App\Models\IngredientPurchase;
+use App\Models\Order;
+use App\Models\Product;
 use App\Models\Supplier;
 use App\Models\User;
 use Livewire\Livewire;
@@ -62,4 +65,75 @@ test('can register ingredient purchase with supplier, increment stock, and filte
         ->set('filterSupplier', (string) $supplier->id)
         ->assertSeeText('Leite condensado')
         ->assertDontSeeText('Caixa para bolo');
+});
+
+test('stock deducts on order production, supports acabou and manual adjustment with reason, and builds weekly shopping list', function () {
+    $farinha = Ingredient::factory()->create([
+        'name' => 'Farinha Especial',
+        'unit' => 'g',
+        'package_quantity' => 1000,
+        'package_price_cents' => 1000,
+        'stock_quantity' => 500,
+    ]);
+
+    $product = Product::factory()->create([
+        'name' => 'Bolo de Cenoura',
+        'yield_quantity' => 1,
+        'price_cents' => 5000,
+    ]);
+    $product->ingredients()->create([
+        'ingredient_id' => $farinha->id,
+        'name' => $farinha->name,
+        'quantity_label' => '300 g',
+        'used_quantity' => 300,
+        'used_unit' => 'g',
+        'cost_cents' => 300,
+    ]);
+
+    $order = Order::factory()->create([
+        'delivery_at' => today()->addDays(2),
+        'status' => OrderStatus::Confirmed,
+    ]);
+    $order->items()->create([
+        'product_id' => $product->id,
+        'product_name' => $product->name,
+        'unit' => 'un',
+        'quantity' => 1,
+        'unit_price_cents' => 5000,
+        'subtotal_cents' => 5000,
+    ]);
+
+    // Avançar para Em preparo dá baixa de 300g (500 -> 200)
+    $order->transitionTo(OrderStatus::Preparing);
+    expect((float) $farinha->fresh()->stock_quantity)->toBe(200.0);
+
+    // Nova encomenda na semana precisando de 300g (só tem 200g -> falta 100g na lista de compras)
+    $order2 = Order::factory()->create([
+        'delivery_at' => today()->addDays(3),
+        'status' => OrderStatus::Confirmed,
+    ]);
+    $order2->items()->create([
+        'product_id' => $product->id,
+        'product_name' => $product->name,
+        'unit' => 'un',
+        'quantity' => 1,
+        'unit_price_cents' => 5000,
+        'subtotal_cents' => 5000,
+    ]);
+
+    Livewire::test('pages::ingredients.index')
+        ->assertSeeText('Lista de compras da semana')
+        ->assertSeeText('Falta 100 g')
+        ->call('openAdjustModal', $farinha->id)
+        ->set('adjust_quantity', '120')
+        ->set('adjust_reason', 'estragou')
+        ->call('saveAdjustment')
+        ->assertHasNoErrors();
+
+    expect((float) $farinha->fresh()->stock_quantity)->toBe(120.0);
+
+    Livewire::test('pages::ingredients.index')
+        ->call('markOutOfStock', $farinha->id);
+
+    expect((float) $farinha->fresh()->stock_quantity)->toBe(0.0);
 });

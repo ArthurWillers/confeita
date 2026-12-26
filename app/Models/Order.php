@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\DeliveryType;
 use App\Enums\OrderStatus;
+use App\Services\StockService;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -125,5 +126,9 @@ class Order extends Model
             'status' => $newStatus,
             'status_history' => $history,
         ]);
+
+        if (in_array($newStatus, [OrderStatus::Preparing, OrderStatus::Ready, OrderStatus::Delivered], true)) {
+            app(StockService::class)->deductForOrder($this);
+        }
     }
 }

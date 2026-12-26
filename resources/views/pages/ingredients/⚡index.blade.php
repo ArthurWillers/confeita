@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Ingredient;
+use App\Models\StockMovement;
+use App\Services\StockService;
 use App\Support\Money;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -23,6 +25,16 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
     public string $package_price = '';
 
     public bool $showForm = false;
+
+    public bool $showAdjustModal = false;
+
+    public ?int $adjustingId = null;
+
+    public string $adjust_quantity = '';
+
+    public string $adjust_reason = 'correcao';
+
+    public string $adjust_notes = '';
 
     public function startCreate(): void
     {
@@ -111,6 +123,54 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
         session()->flash('status', 'Insumo removido.');
     }
 
+    public function markOutOfStock(int $ingredientId, StockService $stock): void
+    {
+        $ingredient = Ingredient::query()->find($ingredientId);
+        if ($ingredient === null) {
+            return;
+        }
+
+        $stock->markOutOfStock($ingredient);
+        session()->flash('status', "{$ingredient->name} marcado como acabou.");
+    }
+
+    public function openAdjustModal(int $ingredientId): void
+    {
+        $ingredient = Ingredient::query()->find($ingredientId);
+        if ($ingredient === null) {
+            return;
+        }
+
+        $this->adjustingId = $ingredient->id;
+        $this->adjust_quantity = fmod((float) $ingredient->stock_quantity, 1.0) === 0.0
+            ? (string) (int) $ingredient->stock_quantity
+            : str_replace('.', ',', (string) $ingredient->stock_quantity);
+        $this->adjust_reason = 'correcao';
+        $this->adjust_notes = '';
+        $this->showAdjustModal = true;
+    }
+
+    public function saveAdjustment(StockService $stock): void
+    {
+        $this->validate([
+            'adjust_quantity' => ['required', 'string'],
+            'adjust_reason' => ['required', 'in:quebrou,estragou,uso_externo,rendeu_menos,correcao'],
+            'adjust_notes' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $ingredient = $this->adjustingId ? Ingredient::query()->find($this->adjustingId) : null;
+        if ($ingredient === null) {
+            return;
+        }
+
+        $qty = max(0.0, (float) str_replace(',', '.', trim($this->adjust_quantity)));
+        $stock->adjust($ingredient, $qty, $this->adjust_reason, $this->adjust_notes);
+
+        $this->reset(['showAdjustModal', 'adjustingId', 'adjust_quantity', 'adjust_notes']);
+        $this->adjust_reason = 'correcao';
+        session()->flash('status', "Estoque de {$ingredient->name} ajustado.");
+    }
+
     private function resetForm(): void
     {
         $this->editingId = null;
@@ -122,7 +182,7 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
         $this->resetValidation();
     }
 
-    public function with(): array
+    public function with(StockService $stock): array
     {
         $query = Ingredient::query()
             ->withCount('recipeIngredients')
@@ -133,10 +193,16 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
             $query->where('name', 'like', '%'.$term.'%');
         }
 
+        $adjustingIngredient = $this->adjustingId ? Ingredient::query()->find($this->adjustingId) : null;
+
         return [
             'ingredients' => $query->get(),
             'unitOptions' => Ingredient::unitOptions(),
             'kindOptions' => Ingredient::kindOptions(),
+            'adjustmentReasons' => StockMovement::adjustmentReasons(),
+            'adjustingIngredient' => $adjustingIngredient,
+            'lowStockAlerts' => $stock->lowStockAlerts(),
+            'weeklyShoppingList' => $stock->weeklyShoppingList(),
         ];
     }
 };
@@ -205,6 +271,47 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
         </form>
     @endif
 
+    @if ($weeklyShoppingList !== [] || $lowStockAlerts->isNotEmpty())
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            @if ($weeklyShoppingList !== [])
+                <section class="flex flex-col gap-2.5 rounded-xl border border-bakery-accent/30 bg-bakery-accent-soft/50 p-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-sm font-bold text-bakery-ink">Lista de compras da semana</h2>
+                        <a href="{{ route('purchases.index') }}" wire:navigate class="text-xs font-semibold text-bakery-accent hover:underline">
+                            Registrar compra
+                        </a>
+                    </div>
+                    <ul class="flex flex-col gap-1.5 text-sm">
+                        @foreach ($weeklyShoppingList as $need)
+                            <li class="flex items-center justify-between gap-2">
+                                <span class="font-semibold text-bakery-ink">{{ $need['ingredient']->name }}</span>
+                                <span class="whitespace-nowrap font-bold tabular-nums text-bakery-accent">
+                                    Falta {{ \App\Models\Ingredient::formatQuantityWithUnit($need['missing'], $need['ingredient']->unit) }}
+                                </span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
+            @endif
+
+            @if ($lowStockAlerts->isNotEmpty())
+                <section class="flex flex-col gap-2.5 rounded-xl border border-bakery-warning/30 bg-bakery-warning-soft/60 p-4">
+                    <h2 class="text-sm font-bold text-bakery-warning">Insumos acabando</h2>
+                    <ul class="flex flex-col gap-1.5 text-sm">
+                        @foreach ($lowStockAlerts as $alert)
+                            <li class="flex items-center justify-between gap-2">
+                                <span class="font-semibold text-bakery-ink">{{ $alert['ingredient']->name }}</span>
+                                <span class="whitespace-nowrap text-xs font-bold tabular-nums text-bakery-warning">
+                                    {{ $alert['status'] === 'acabou' ? 'Acabou' : 'Resta '.\App\Models\Ingredient::formatQuantityWithUnit((float) $alert['ingredient']->stock_quantity, $alert['ingredient']->unit) }}
+                                </span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
+            @endif
+        </div>
+    @endif
+
     <flux:input
         wire:model.live.debounce.250ms="search"
         type="search"
@@ -226,13 +333,34 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
                     <div class="min-w-0 flex-1">
                         <p class="truncate text-base font-semibold text-bakery-ink">{{ $item->name }}</p>
                         <p class="mt-0.5 text-sm tabular-nums text-bakery-muted">
-                            {{ $item->packageSummary() }}
+                            {{ $item->packageSummary() }} ·
+                            <strong class="{{ $item->stock_quantity <= 0 ? 'text-bakery-warning' : 'text-bakery-ink' }}">
+                                Estoque: {{ \App\Models\Ingredient::formatQuantityWithUnit((float) $item->stock_quantity, $item->unit) }}
+                            </strong>
                             @if ($item->recipe_ingredients_count > 0)
-                                · usado em {{ $item->recipe_ingredients_count }} {{ $item->recipe_ingredients_count === 1 ? 'receita' : 'receitas' }}
+                                · {{ $item->recipe_ingredients_count }} {{ $item->recipe_ingredients_count === 1 ? 'receita' : 'receitas' }}
                             @endif
                         </p>
                     </div>
-                    <div class="flex shrink-0 items-center gap-1.5">
+                    <div class="flex shrink-0 flex-wrap items-center gap-1.5">
+                        @if ($item->stock_quantity > 0)
+                            <flux:button
+                                type="button"
+                                size="sm"
+                                wire:click="markOutOfStock({{ $item->id }})"
+                                class="!text-bakery-warning font-semibold"
+                            >
+                                Acabou
+                            </flux:button>
+                        @endif
+                        <flux:button
+                            type="button"
+                            size="sm"
+                            wire:click="openAdjustModal({{ $item->id }})"
+                            class="font-semibold"
+                        >
+                            Ajustar
+                        </flux:button>
                         <flux:button
                             type="button"
                             size="sm"
@@ -255,4 +383,37 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
             @endforeach
         </div>
     @endif
+
+    <flux:modal wire:model="showAdjustModal" class="w-full max-w-md">
+        <form wire:submit="saveAdjustment" class="flex flex-col gap-4">
+            <div>
+                <h2 class="text-lg font-bold text-bakery-ink">Ajustar estoque</h2>
+                @if ($adjustingIngredient)
+                    <p class="text-xs text-bakery-muted">{{ $adjustingIngredient->name }} ({{ $adjustingIngredient->unit }})</p>
+                @endif
+            </div>
+
+            <flux:input
+                wire:model="adjust_quantity"
+                label="Quantidade real disponível ({{ $adjustingIngredient?->unit ?? '' }})"
+                inputmode="decimal"
+                required
+            />
+
+            <x-select
+                wire:model="adjust_reason"
+                label="Motivo do ajuste"
+                :options="$adjustmentReasons"
+                :value="$adjust_reason"
+                required
+            />
+
+            <flux:input wire:model="adjust_notes" label="Observação (opcional)" placeholder="Ex: pacote furou, usou em teste..." />
+
+            <div class="flex gap-3">
+                <flux:button type="button" wire:click="$set('showAdjustModal', false)" class="flex-1">Cancelar</flux:button>
+                <flux:button type="submit" variant="primary" class="flex-1 !bg-bakery-accent !text-white font-semibold">Salvar ajuste</flux:button>
+            </div>
+        </form>
+    </flux:modal>
 </div>
