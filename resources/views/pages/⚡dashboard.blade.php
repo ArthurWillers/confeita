@@ -34,6 +34,9 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
             ->orderBy('delivery_at')
             ->get();
 
+        $monthStart = now('America/Sao_Paulo')->startOfMonth();
+        $monthEnd = now('America/Sao_Paulo')->endOfMonth();
+
         $pendingDepositOrders = Order::query()
             ->with('customer')
             ->where('status', '!=', OrderStatus::Cancelled->value)
@@ -46,6 +49,7 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
         $pendingBalanceOrders = Order::query()
             ->with('customer')
             ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Delivered->value])
+            ->whereNull('balance_paid_at')
             ->where(function ($query): void {
                 $query->whereNotNull('deposit_paid_at')
                     ->orWhere('deposit_cents', 0);
@@ -67,19 +71,14 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
             ->get();
 
         $monthOrderSalesCents = (int) Order::query()
-            ->whereBetween('delivery_at', [now()->startOfMonth(), now()->endOfMonth()])
-            ->whereIn('status', [
-                OrderStatus::Confirmed->value,
-                OrderStatus::Preparing->value,
-                OrderStatus::Ready->value,
-                OrderStatus::Delivered->value,
-            ])
+            ->whereBetween('delivery_at', [$monthStart, $monthEnd])
+            ->where('status', '!=', OrderStatus::Cancelled->value)
             ->sum('total_cents');
 
         $monthRaffleSalesCents = (int) RaffleTicket::query()
             ->join('raffles', 'raffles.id', '=', 'raffle_tickets.raffle_id')
             ->where('raffle_tickets.status', RaffleTicketStatus::Paid->value)
-            ->whereBetween('raffle_tickets.paid_at', [now()->startOfMonth(), now()->endOfMonth()])
+            ->whereBetween('raffle_tickets.paid_at', [$monthStart, $monthEnd])
             ->sum('raffles.ticket_price_cents');
 
         $ownerName = filled($setting->owner_name) ? Str::ucfirst(trim($setting->owner_name)) : '';
@@ -151,20 +150,23 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
 
         <div class="grid grid-cols-1 divide-y divide-bakery-border rounded-xl border border-bakery-border bg-bakery-bg sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <div class="px-4 py-3">
-                <p class="text-xs font-semibold text-bakery-muted">Vendas do mês</p>
+                <p class="text-xs font-semibold text-bakery-muted">Vendas brutas do mês</p>
                 <p class="mt-1 text-xl font-bold tabular-nums text-bakery-ink">{{ $money::format($monthSalesCents) }}</p>
+                <p class="mt-0.5 text-[11px] text-bakery-muted">Encomendas ativas + rifas pagas</p>
             </div>
             <div class="px-4 py-3">
                 <p class="text-xs font-semibold text-bakery-muted">Sinais a receber</p>
                 <p class="mt-1 text-xl font-bold tabular-nums {{ $pendingDepositsCents > 0 ? 'text-bakery-warning' : 'text-bakery-ink' }}">
                     {{ $money::format($pendingDepositsCents) }}
                 </p>
+                <p class="mt-0.5 text-[11px] text-bakery-muted">Pedidos aguardando sinal</p>
             </div>
             <div class="px-4 py-3">
                 <p class="text-xs font-semibold text-bakery-muted">Restante a receber</p>
                 <p class="mt-1 text-xl font-bold tabular-nums {{ $pendingBalanceCents > 0 ? 'text-bakery-accent' : 'text-bakery-ink' }}">
                     {{ $money::format($pendingBalanceCents) }}
                 </p>
+                <p class="mt-0.5 text-[11px] text-bakery-muted">Saldo de pedidos em aberto</p>
             </div>
         </div>
     </section>

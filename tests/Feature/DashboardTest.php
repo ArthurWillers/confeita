@@ -62,6 +62,8 @@ test('dashboard shows today, tomorrow, pending deposits, pending balance, open r
     $raffle = $raffleService->createRaffle('Rifa do Mês', 1000, 10, today()->addWeek()->toDateString());
     $raffleService->reserveTickets($raffle, [1, 2], 'Pagador', '11999990000', markPaid: true);
 
+    $expectedMonthSales = today()->addDay()->isSameMonth(today()) ? 'R$ 200,00' : 'R$ 120,00';
+
     $this->get(route('dashboard'))
         ->assertOk()
         ->assertSeeText('Olá, João')
@@ -71,5 +73,5 @@ test('dashboard shows today, tomorrow, pending deposits, pending balance, open r
         ->assertSeeText('Falta pagar sinal')
         ->assertSeeText('Falta pagar restante')
         ->assertSeeText('Rifa do Mês')
-        ->assertSeeText('R$ 120,00'); // 100,00 confirmed order + 20,00 paid raffle tickets
+        ->assertSeeText($expectedMonthSales); // active non-cancelled orders in month + paid raffle tickets
 });

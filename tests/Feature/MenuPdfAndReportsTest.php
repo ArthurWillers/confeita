@@ -298,13 +298,53 @@ test('period filter applies consistently to today orders, purchases, raffles and
     // Recebido = 20 + 10 = R$ 30,00 | Compras = R$ 15,00 | Lucro real = R$ 15,00 | A receber = R$ 60,00
     Livewire::test('pages::reports.index')
         ->set('period', 'last_30_days')
-        ->assertSeeText('Encomendas e contas a receber pela data de entrega; caixa e compras pela data do pagamento.')
+        ->assertSeeText('Entram todas as encomendas ativas (exceto canceladas) pela data de entrega; caixa e compras pela data do pagamento.')
         ->assertSeeText('R$ 30,00')
         ->assertSeeText('R$ 15,00')
         ->assertSeeText('R$ 60,00')
         ->set('period', 'last_month')
         ->assertSeeText('R$ 0,00')
         ->assertDontSeeText('R$ 60,00');
+});
+
+test('pending orders enter consistently across dashboard, gross sales, receivables and rankings, and out-of-period cash is explained', function () {
+    $now = now('America/Sao_Paulo');
+    $customer = Customer::factory()->create(['name' => 'Cliente Pedido Novo']);
+
+    // Encomenda em status Pedido (aguardando sinal) para hoje
+    $pendingOrder = Order::factory()->create([
+        'customer_id' => $customer->id,
+        'delivery_at' => $now->copy()->setTime(16, 0),
+        'status' => OrderStatus::Pending,
+        'total_cents' => 6500,
+        'deposit_cents' => 2500,
+        'deposit_paid_at' => null,
+    ]);
+    $pendingOrder->items()->create([
+        'product_name' => 'Torta Limão',
+        'unit' => 'un',
+        'quantity' => 1,
+        'unit_price_cents' => 6500,
+        'subtotal_cents' => 6500,
+    ]);
+
+    // Sinal pago hoje para encomenda com entrega daqui a 45 dias (fora dos últimos 30 dias / este mês)
+    Order::factory()->create([
+        'customer_id' => $customer->id,
+        'delivery_at' => $now->copy()->addDays(45),
+        'status' => OrderStatus::Confirmed,
+        'total_cents' => 20000,
+        'deposit_cents' => 9000,
+        'deposit_paid_at' => $now,
+    ]);
+
+    Livewire::test('pages::reports.index')
+        ->set('period', 'last_30_days')
+        ->assertSeeText('R$ 65,00') // Vendas brutas inclui Pedido
+        ->assertSeeText('Torta Limão') // Produtos mais vendidos inclui Pedido
+        ->assertSeeText('Cliente Pedido Novo') // Quem mais compra e Sinais a receber incluem Pedido
+        ->assertSeeText('R$ 90,00') // Recebido no caixa
+        ->assertSeeText('Inclui R$ 90,00 pagos agora de encomendas com entrega fora deste período.');
 });
 
 test('bakery settings can be updated', function () {

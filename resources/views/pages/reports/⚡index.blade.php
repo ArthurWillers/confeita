@@ -96,17 +96,10 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
     {
         [$rangeStart, $rangeEnd, $periodLabel] = $this->periodRange();
 
-        $validStatuses = [
-            OrderStatus::Confirmed->value,
-            OrderStatus::Preparing->value,
-            OrderStatus::Ready->value,
-            OrderStatus::Delivered->value,
-        ];
-
         $periodOrders = Order::query()
             ->with(['items.product.ingredients.ingredient'])
             ->whereBetween('delivery_at', [$rangeStart, $rangeEnd])
-            ->whereIn('status', $validStatuses)
+            ->where('status', '!=', OrderStatus::Cancelled->value)
             ->get();
 
         $orderSalesCents = (int) $periodOrders->sum('total_cents');
@@ -184,26 +177,38 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
             ->whereDate('purchased_at', '<=', $rangeEnd->toDateString())
             ->sum('total_paid_cents');
 
-        $depositsReceivedCents = (int) Order::query()
+        $depositsReceivedOrders = Order::query()
             ->where('status', '!=', OrderStatus::Cancelled->value)
             ->where('deposit_cents', '>', 0)
             ->whereNotNull('deposit_paid_at')
             ->whereBetween('deposit_paid_at', [$rangeStart, $rangeEnd])
+            ->get(['deposit_cents', 'delivery_at']);
+
+        $depositsReceivedCents = (int) $depositsReceivedOrders->sum('deposit_cents');
+        $outOfPeriodDepositsCents = (int) $depositsReceivedOrders
+            ->filter(fn (Order $o): bool => $o->delivery_at->lt($rangeStart) || $o->delivery_at->gt($rangeEnd))
             ->sum('deposit_cents');
 
-        $balancesReceivedCents = (int) Order::query()
+        $balancesReceivedOrders = Order::query()
             ->where('status', '!=', OrderStatus::Cancelled->value)
             ->whereNotNull('balance_paid_at')
             ->whereBetween('balance_paid_at', [$rangeStart, $rangeEnd])
-            ->get(['total_cents', 'deposit_cents', 'deposit_paid_at'])
-            ->sum(function (Order $order): int {
-                if ($order->deposit_cents > 0 && $order->deposit_paid_at !== null) {
-                    return max(0, $order->total_cents - $order->deposit_cents);
-                }
+            ->get(['total_cents', 'deposit_cents', 'deposit_paid_at', 'delivery_at']);
 
-                return $order->total_cents;
-            });
+        $calcBalancePortion = function (Order $order): int {
+            if ($order->deposit_cents > 0 && $order->deposit_paid_at !== null) {
+                return max(0, $order->total_cents - $order->deposit_cents);
+            }
 
+            return $order->total_cents;
+        };
+
+        $balancesReceivedCents = (int) $balancesReceivedOrders->sum($calcBalancePortion);
+        $outOfPeriodBalancesCents = (int) $balancesReceivedOrders
+            ->filter(fn (Order $o): bool => $o->delivery_at->lt($rangeStart) || $o->delivery_at->gt($rangeEnd))
+            ->sum($calcBalancePortion);
+
+        $outOfPeriodCashInCents = $outOfPeriodDepositsCents + $outOfPeriodBalancesCents;
         $ordersCashInCents = $depositsReceivedCents + $balancesReceivedCents;
         $cashInCents = $ordersCashInCents + $raffleSalesCents;
         $realProfitCents = $cashInCents - $purchasesOutCents;
@@ -221,7 +226,7 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
 
         $pendingBalances = Order::query()
             ->with('customer')
-            ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Delivered->value])
+            ->where('status', '!=', OrderStatus::Cancelled->value)
             ->whereBetween('delivery_at', [$rangeStart, $rangeEnd])
             ->whereNull('balance_paid_at')
             ->orderBy('delivery_at')
@@ -259,6 +264,7 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
             'ordersCashInCents' => $ordersCashInCents,
             'depositsReceivedCents' => $depositsReceivedCents,
             'balancesReceivedCents' => $balancesReceivedCents,
+            'outOfPeriodCashInCents' => $outOfPeriodCashInCents,
             'cashInCents' => $cashInCents,
             'purchasesOutCents' => $purchasesOutCents,
             'realProfitCents' => $realProfitCents,
@@ -285,7 +291,7 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
         <div>
             <h1 class="text-2xl font-bold tracking-tight text-bakery-ink">Relatórios</h1>
             <p class="text-xs font-medium text-bakery-muted tabular-nums">
-                Período: {{ $periodLabel }} ({{ $rangeStartLabel }} a {{ $rangeEndLabel }}) · Encomendas e contas a receber pela data de entrega; caixa e compras pela data do pagamento.
+                Período: {{ $periodLabel }} ({{ $rangeStartLabel }} a {{ $rangeEndLabel }}) · Entram todas as encomendas ativas (exceto canceladas) pela data de entrega; caixa e compras pela data do pagamento.
             </p>
         </div>
 
@@ -341,6 +347,11 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
                     · Rifas: {{ $money::format($raffleSalesCents) }}
                 @endif
             </p>
+            @if ($outOfPeriodCashInCents > 0)
+                <p class="mt-1 rounded-lg bg-bakery-bg px-2 py-1 text-[11px] font-medium text-bakery-muted tabular-nums">
+                    Inclui {{ $money::format($outOfPeriodCashInCents) }} pagos agora de encomendas com entrega fora deste período.
+                </p>
+            @endif
         </div>
 
         <div class="p-5">
