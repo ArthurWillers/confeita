@@ -308,7 +308,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
         $this->showShareModal = true;
     }
 
-    public function with(PixPayload $pix, WhatsAppMessageBuilder $wa): array
+    public function with(PixPayload $pix, WhatsAppMessageBuilder $wa, RaffleService $raffleService): array
     {
         $tickets = $this->raffle->tickets()->get();
         $paidCount = $tickets->where('status', RaffleTicketStatus::Paid)->count();
@@ -424,6 +424,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
             'buyerWaUrl' => $buyerWaUrl,
             'buyerWaMessage' => $buyerWaMessage,
             'isBeforeDrawDate' => $this->raffle->draw_date->isFuture(),
+            'drawBlockReason' => $raffleService->drawValidationError($this->raffle, $this->includeReservedInDraw),
             'winnerWaUrl' => $winnerWaUrl,
             'customerOptions' => Customer::query()->orderBy('name')->pluck('name', 'id')->all(),
             'money' => Money::class,
@@ -776,9 +777,15 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                 </div>
             @endif
 
+            @if ($drawBlockReason !== null)
+                <div role="alert" class="rounded-xl border border-bakery-danger/40 bg-bakery-danger-soft p-3.5 text-sm font-semibold text-bakery-danger">
+                    {{ $drawBlockReason }}
+                </div>
+            @endif
+
             <div class="flex gap-3">
                 <flux:button type="button" wire:click="$set('showDrawModal', false)" class="flex-1">Cancelar</flux:button>
-                <flux:button type="button" wire:click="confirmDraw" variant="primary" class="flex-1 !bg-bakery-accent !text-white font-semibold">
+                <flux:button type="button" wire:click="confirmDraw" :disabled="$drawBlockReason !== null" variant="primary" class="flex-1 !bg-bakery-accent !text-white font-semibold disabled:opacity-50">
                     Realizar sorteio
                 </flux:button>
             </div>

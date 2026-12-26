@@ -292,3 +292,26 @@ test('raffle index uses proper singular agreement for 1 pago, 1 reservado, 1 liv
         ->assertSeeText('1 reservado')
         ->assertSeeText('1 livre');
 });
+
+test('draw modal warns and blocks before confirming when there are too few buyers for prizes', function () {
+    $service = new RaffleService;
+    $raffle = $service->createRaffle(
+        title: 'Rifa 2 Prêmios',
+        ticketPriceCents: 1000,
+        totalNumbers: 10,
+        drawDate: today()->toDateString(),
+        prizes: ['Bolo 1', 'Bolo 2'],
+        allowRepeatWinners: false,
+    );
+    $service->reserveTickets($raffle, [1, 2], 'Ana', '11999990001', markPaid: true);
+    $service->reserveTickets($raffle, [3], 'Bruno', '11999990002', markPaid: false);
+
+    Livewire::test('pages::raffles.show', ['raffle' => $raffle])
+        ->set('showDrawModal', true)
+        ->assertSeeText('Faltam compradores: são 2 prêmios sem repetir ganhador, mas apenas 1 comprador elegível.')
+        ->set('includeReservedInDraw', true)
+        ->assertDontSeeText('Faltam compradores:')
+        ->call('confirmDraw');
+
+    expect($raffle->fresh()->status)->toBe(RaffleStatus::Drawn);
+});

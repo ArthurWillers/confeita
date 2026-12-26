@@ -264,6 +264,49 @@ class RaffleService
         });
     }
 
+    public function drawValidationError(Raffle $raffle, bool $includeReserved = false): ?string
+    {
+        if ($raffle->isDrawn()) {
+            return 'Esta rifa já foi sorteada.';
+        }
+
+        $eligibleStatuses = $includeReserved
+            ? [RaffleTicketStatus::Paid->value, RaffleTicketStatus::Reserved->value]
+            : [RaffleTicketStatus::Paid->value];
+
+        $eligibleTickets = $raffle->tickets()
+            ->whereIn('status', $eligibleStatuses)
+            ->get(['id', 'buyer_name', 'buyer_phone']);
+
+        if ($eligibleTickets->isEmpty()) {
+            return $includeReserved
+                ? 'Nenhum número está pago ou reservado ainda.'
+                : 'Nenhum número está pago ainda. Marque pelo menos um número como pago antes de sortear.';
+        }
+
+        $prizeCount = max(1, $raffle->prizes()->count());
+
+        if ($raffle->allow_repeat_winners) {
+            $eligibleCount = $eligibleTickets->count();
+            if ($eligibleCount < $prizeCount) {
+                return "Faltam números pagos: são {$prizeCount} prêmios, mas apenas {$eligibleCount} ".($eligibleCount === 1 ? 'número elegível.' : 'números elegíveis.');
+            }
+
+            return null;
+        }
+
+        $uniqueBuyers = $eligibleTickets
+            ->map(fn (RaffleTicket $t): string => $this->buyerIdentity($t))
+            ->unique()
+            ->count();
+
+        if ($uniqueBuyers < $prizeCount) {
+            return "Faltam compradores: são {$prizeCount} prêmios sem repetir ganhador, mas apenas {$uniqueBuyers} ".($uniqueBuyers === 1 ? 'comprador elegível.' : 'compradores elegíveis.');
+        }
+
+        return null;
+    }
+
     public function draw(Raffle $raffle, bool $includeReserved = false): RaffleTicket
     {
         return DB::transaction(function () use ($raffle, $includeReserved): RaffleTicket {
