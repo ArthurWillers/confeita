@@ -1,10 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Seeders;
 
 use App\Models\BakerySetting;
 use App\Models\User;
-use App\Services\DemoDataManager;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -14,6 +15,12 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
+        if (! app()->environment(['local', 'testing'])) {
+            $this->command?->warn('DatabaseSeeder ignorado fora dos ambientes local/testing por segurança.');
+
+            return;
+        }
+
         if (User::query()->doesntExist()) {
             User::factory()->create([
                 'name' => 'Confeiteiro',
@@ -38,7 +45,5 @@ class DatabaseSeeder extends Seeder
                 'onboarding_completed_at' => now(),
             ]);
         }
-
-        app(DemoDataManager::class)->seed();
     }
 }
