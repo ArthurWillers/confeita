@@ -78,6 +78,10 @@ test('generate menu pdf job creates a valid pdf file without raw pix key and men
         ->assertSeeText('Bolo de cenoura')
         ->assertSeeText('(11) 98888-7777')
         ->assertSeeText('Brasília')
+        ->assertSeeText('Compartilhar cardápio')
+        ->assertSeeText('Abrir ou baixar PDF')
+        ->assertSee('navigator.share', false)
+        ->assertSee('download="cardapio-confeita.pdf"', false)
         ->assertDontSeeText('maria@pix.com');
 
     $this->get(route('menu.download'))

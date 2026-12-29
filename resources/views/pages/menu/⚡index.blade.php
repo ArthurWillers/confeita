@@ -126,24 +126,71 @@ new #[Layout('layouts::app')] #[Title('Cardápio em PDF')] class extends Compone
                         </div>
                     @endif
 
-                    <div class="flex flex-col gap-2 rounded-xl {{ $isOutdated ? 'bg-bakery-bg border border-bakery-border' : 'bg-bakery-success-soft' }} p-4">
+                    <div
+                        x-data="{
+                            sharing: false,
+                            async shareMenu() {
+                                const url = @js(route('menu.download'));
+                                const title = @js('Cardápio · '.$displayBakeryName);
+                                if (typeof navigator === 'undefined' || !navigator.share) {
+                                    window.open(url, '_blank', 'noopener,noreferrer');
+                                    return;
+                                }
+                                this.sharing = true;
+                                try {
+                                    const res = await fetch(url, { credentials: 'same-origin' });
+                                    const blob = await res.blob();
+                                    const file = new File([blob], 'cardapio-confeita.pdf', { type: 'application/pdf' });
+                                    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                                        await navigator.share({
+                                            title,
+                                            text: 'Confira nosso cardápio atualizado!',
+                                            files: [file],
+                                        });
+                                        return;
+                                    }
+                                    window.open(url, '_blank', 'noopener,noreferrer');
+                                } catch (e) {
+                                    if (e?.name !== 'AbortError') {
+                                        window.open(url, '_blank', 'noopener,noreferrer');
+                                    }
+                                } finally {
+                                    this.sharing = false;
+                                }
+                            },
+                        }"
+                        class="flex flex-col gap-2 rounded-xl {{ $isOutdated ? 'bg-bakery-bg border border-bakery-border' : 'bg-bakery-success-soft' }} p-4"
+                    >
                         <p class="text-sm font-bold {{ $isOutdated ? 'text-bakery-ink' : 'text-bakery-success' }}">
                             {{ $isOutdated ? 'Último PDF salvo (desatualizado)' : 'Cardápio pronto' }}
                             @if ($generatedAtBr)
                                 <span class="whitespace-nowrap">· {{ $generatedAtBr->format('d/m \à\s H:i') }} (Brasília)</span>
                             @endif
                         </p>
+
+                        <button
+                            type="button"
+                            x-on:click="shareMenu()"
+                            x-bind:disabled="sharing"
+                            class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl {{ $isOutdated ? 'bg-bakery-ink' : 'bg-bakery-success' }} px-4 text-base font-semibold text-white transition hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
+                        >
+                            <flux:icon.share variant="solid" class="size-5 shrink-0" />
+                            <span x-show="!sharing">Compartilhar cardápio</span>
+                            <span x-show="sharing" x-cloak>Preparando arquivo...</span>
+                        </button>
+
                         <a
                             href="{{ route('menu.download') }}"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl {{ $isOutdated ? 'bg-bakery-ink' : 'bg-bakery-success' }} px-4 text-base font-semibold text-white"
+                            download="cardapio-confeita.pdf"
+                            class="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-bakery-border bg-bakery-surface px-4 text-sm font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted"
                         >
-                            <flux:icon.document-arrow-down variant="solid" class="size-5" />
-                            {{ $isOutdated ? 'Abrir PDF antigo mesmo assim' : 'Abrir e baixar PDF' }}
+                            <flux:icon.document-arrow-down variant="solid" class="size-4 text-bakery-accent" />
+                            {{ $isOutdated ? 'Baixar PDF antigo mesmo assim' : 'Abrir ou baixar PDF' }}
                         </a>
                         <p class="text-xs {{ $isOutdated ? 'text-bakery-muted' : 'text-bakery-success' }}">
-                            No celular, toque em Compartilhar para enviar direto no WhatsApp.
+                            No celular, toque em Compartilhar para mandar direto no WhatsApp. No computador, use Abrir ou baixar PDF.
                         </p>
                     </div>
                 @endif
