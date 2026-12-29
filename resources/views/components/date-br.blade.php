@@ -77,21 +77,22 @@
             @required($required)
             class="min-h-[48px] w-full rounded-xl border bg-bakery-surface px-3.5 pr-12 text-base tabular-nums text-bakery-ink shadow-xs outline-hidden transition placeholder:text-bakery-muted focus:border-bakery-accent focus:ring-2 focus:ring-bakery-accent/30 disabled:cursor-not-allowed disabled:opacity-50 {{ $resolvedError !== '' ? 'border-bakery-danger' : 'border-bakery-input-border hover:border-bakery-muted' }}"
         />
-        <label
-            class="absolute right-1 flex size-10 cursor-pointer items-center justify-center rounded-lg text-bakery-muted transition hover:bg-bakery-surface-muted hover:text-bakery-ink"
+        <div
+            class="absolute right-1 flex size-11 items-center justify-center rounded-lg text-bakery-muted transition hover:bg-bakery-surface-muted hover:text-bakery-ink"
             title="Abrir calendário"
-            aria-label="Abrir calendário"
         >
-            <flux:icon.calendar-days variant="solid" class="size-5" />
+            <flux:icon.calendar-days variant="solid" class="pointer-events-none size-5" />
             <input
                 type="date"
                 tabindex="-1"
+                aria-label="Abrir calendário"
                 x-bind:value="value"
                 x-on:change="pickNative($event)"
-                class="sr-only"
+                x-on:click="try { $el.showPicker?.() } catch {}"
+                class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                 @disabled($disabled)
             />
-        </label>
+        </div>
     </div>
 
     @if ($resolvedError !== '')

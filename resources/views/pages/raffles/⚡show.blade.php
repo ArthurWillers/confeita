@@ -452,7 +452,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
         @endif
     </div>
 
-    <section class="rounded-2xl border border-bakery-border bg-bakery-surface p-5">
+    <section class="rounded-2xl border border-bakery-border bg-bakery-surface p-4 sm:p-5">
         <h1 class="text-xl font-bold text-bakery-ink">{{ $raffle->title }}</h1>
         <p class="mt-0.5 text-sm text-bakery-muted tabular-nums">
             {{ $money::format($raffle->ticket_price_cents) }} por número · Sorteio em {{ $raffle->draw_date->format('d/m/Y') }}
@@ -492,7 +492,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
         @endif
 
         @if ($prizeCostCents > 0)
-            <div class="mt-3 grid grid-cols-3 divide-x divide-bakery-border rounded-xl border border-bakery-border bg-bakery-bg text-sm">
+            <div class="mt-3 grid grid-cols-2 divide-x divide-y divide-bakery-border rounded-xl border border-bakery-border bg-bakery-bg text-sm sm:grid-cols-3 sm:divide-y-0">
                 <div class="px-3 py-2.5">
                     <p class="text-xs text-bakery-muted">Arrecadado</p>
                     <p class="mt-0.5 font-bold tabular-nums text-bakery-success">{{ $money::format($collectedCents) }}</p>
@@ -501,7 +501,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
                     <p class="text-xs text-bakery-muted">Gasto prêmios</p>
                     <p class="mt-0.5 font-bold tabular-nums text-bakery-ink">{{ $money::format($prizeCostCents) }}</p>
                 </div>
-                <div class="px-3 py-2.5">
+                <div class="col-span-2 px-3 py-2.5 sm:col-span-1">
                     <p class="text-xs text-bakery-muted">Sobra</p>
                     <p class="mt-0.5 font-bold tabular-nums {{ $raffleProfitCents >= 0 ? 'text-bakery-success' : 'text-bakery-danger' }}">{{ $money::format($raffleProfitCents) }}</p>
                 </div>
@@ -629,7 +629,7 @@ new #[Layout('layouts::app')] #[Title('Números da rifa')] class extends Compone
     </div>
 
     @if ($selectedNumbers !== [])
-        <div class="sticky bottom-20 z-20 flex flex-col gap-2 rounded-2xl border border-bakery-accent/30 bg-bakery-surface p-4 shadow-lg">
+        <div class="sticky sticky-above-nav z-20 flex flex-col gap-2 rounded-2xl border border-bakery-accent/30 bg-bakery-surface p-3.5 shadow-lg sm:p-4 lg:bottom-4">
             <p class="text-sm font-bold text-bakery-ink tabular-nums">
                 {{ count($selectedNumbers) }} selecionado(s) · Total: {{ $money::format(count($selectedNumbers) * $raffle->ticket_price_cents) }}
             </p>

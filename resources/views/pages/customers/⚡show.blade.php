@@ -111,7 +111,7 @@ new #[Layout('layouts::app')] #[Title('Cliente')] class extends Component
                 <h2 class="text-xl font-bold text-bakery-ink">Editar cliente</h2>
                 <flux:input wire:model="name" label="Nome" required />
                 <flux:input wire:model="phone" label="WhatsApp / Telefone" type="tel" required />
-                <flux:input wire:model="birthday" label="Aniversário (opcional)" type="date" />
+                <x-date-br wire:model="birthday" label="Aniversário (opcional)" />
                 <flux:textarea wire:model="notes" label="Observação (opcional)" rows="2" />
 
                 <div class="flex gap-3">

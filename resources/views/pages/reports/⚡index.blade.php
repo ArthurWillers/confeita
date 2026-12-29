@@ -288,10 +288,10 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
 };
 ?>
 
-<div class="flex flex-col gap-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+<div class="flex flex-col gap-4 sm:gap-6">
+    <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
         <div>
-            <h1 class="text-2xl font-bold tracking-tight text-bakery-ink">Relatórios</h1>
+            <h1 class="text-xl font-bold tracking-tight text-bakery-ink sm:text-2xl">Relatórios</h1>
             <p class="text-xs font-medium text-bakery-muted tabular-nums">
                 Período: {{ $periodLabel }} ({{ $rangeStartLabel }} a {{ $rangeEndLabel }}) · Entram todas as encomendas ativas (exceto canceladas) pela data de entrega; caixa e compras pela data do pagamento.
             </p>
@@ -339,10 +339,10 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
         </div>
     @endif
 
-    <section class="grid grid-cols-1 divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface md:grid-cols-2 lg:grid-cols-4 md:divide-x md:divide-y-0">
-        <div class="p-5">
+    <section class="grid grid-cols-2 divide-x divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface lg:grid-cols-4 lg:divide-y-0">
+        <div class="p-3.5 sm:p-5">
             <p class="text-xs font-semibold text-bakery-muted">Recebido (caixa)</p>
-            <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap text-bakery-ink">{{ $money::format($cashInCents) }}</p>
+            <p class="mt-1 text-lg font-bold tabular-nums whitespace-nowrap text-bakery-ink sm:text-2xl">{{ $money::format($cashInCents) }}</p>
             <p class="mt-1 text-xs text-bakery-muted tabular-nums">
                 Encomendas pagas: {{ $money::format($ordersCashInCents) }}
                 @if ($raffleSalesCents > 0)
@@ -356,9 +356,9 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
             @endif
         </div>
 
-        <div class="p-5">
+        <div class="p-3.5 sm:p-5">
             <p class="text-xs font-semibold text-bakery-muted">Lucro real (caixa)</p>
-            <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap {{ $realProfitCents >= 0 ? 'text-bakery-success' : 'text-bakery-danger' }}">
+            <p class="mt-1 text-lg font-bold tabular-nums whitespace-nowrap sm:text-2xl {{ $realProfitCents >= 0 ? 'text-bakery-success' : 'text-bakery-danger' }}">
                 {{ $money::format($realProfitCents) }}
             </p>
             <p class="mt-1 text-xs text-bakery-muted tabular-nums">
@@ -366,24 +366,24 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
             </p>
         </div>
 
-        <div class="p-5">
+        <div class="p-3.5 sm:p-5">
             <p class="text-xs font-semibold text-bakery-muted">Vendas brutas</p>
-            <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap text-bakery-accent">{{ $money::format($totalSalesCents) }}</p>
+            <p class="mt-1 text-lg font-bold tabular-nums whitespace-nowrap text-bakery-accent sm:text-2xl">{{ $money::format($totalSalesCents) }}</p>
             <p class="mt-1 text-xs text-bakery-muted tabular-nums">
                 Encomendas: {{ $money::format($orderSalesCents) }} ({{ $ordersCount }})@if ($raffleSalesCents > 0) · Rifas: {{ $money::format($raffleSalesCents) }}@endif
             </p>
         </div>
 
-        <div class="p-5">
+        <div class="p-3.5 sm:p-5">
             <p class="text-xs font-semibold text-bakery-muted">A receber</p>
-            <p class="mt-1 text-2xl font-bold tabular-nums whitespace-nowrap text-bakery-warning">{{ $money::format($totalReceivableCents) }}</p>
+            <p class="mt-1 text-lg font-bold tabular-nums whitespace-nowrap text-bakery-warning sm:text-2xl">{{ $money::format($totalReceivableCents) }}</p>
             <p class="mt-1 text-xs text-bakery-muted tabular-nums">
                 Sinais: {{ $money::format($pendingDepositsCents) }} · Restante: {{ $money::format($pendingBalancesCents) }}
             </p>
         </div>
     </section>
 
-    <section class="flex flex-col gap-3 rounded-xl border border-bakery-border bg-bakery-surface p-5">
+    <section class="flex flex-col gap-3 rounded-xl border border-bakery-border bg-bakery-surface p-4 sm:p-5">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
             <div>
                 <h2 class="text-base font-bold text-bakery-ink">Lucro estimado (ficha técnica)</h2>
@@ -391,25 +391,25 @@ new #[Layout('layouts::app')] #[Title('Relatórios')] class extends Component
                     Usa o custo atual da ficha técnica de cada produto vendido no período.
                 </p>
             </div>
-            <p class="text-2xl font-bold tabular-nums whitespace-nowrap {{ $estimatedProfitCents >= 0 ? 'text-bakery-success' : 'text-bakery-danger' }}">
+            <p class="text-xl font-bold tabular-nums whitespace-nowrap sm:text-2xl {{ $estimatedProfitCents >= 0 ? 'text-bakery-success' : 'text-bakery-danger' }}">
                 {{ $money::format($estimatedProfitCents) }}
             </p>
         </div>
 
-        <div class="grid grid-cols-1 divide-y divide-bakery-border rounded-xl border border-bakery-border bg-bakery-bg text-sm sm:grid-cols-2 lg:grid-cols-4 sm:divide-x sm:divide-y-0">
-            <div class="px-4 py-3">
+        <div class="grid grid-cols-2 divide-x divide-y divide-bakery-border rounded-xl border border-bakery-border bg-bakery-bg text-sm lg:grid-cols-4 lg:divide-y-0">
+            <div class="px-3 py-2.5 sm:px-4 sm:py-3">
                 <p class="text-xs text-bakery-muted">Vendas brutas</p>
                 <p class="mt-0.5 font-bold tabular-nums text-bakery-ink">{{ $money::format($totalSalesCents) }}</p>
             </div>
-            <div class="px-4 py-3">
+            <div class="px-3 py-2.5 sm:px-4 sm:py-3">
                 <p class="text-xs text-bakery-muted">− Custo das receitas</p>
                 <p class="mt-0.5 font-bold tabular-nums text-bakery-ink">{{ $money::format($estimatedCostCents) }}</p>
             </div>
-            <div class="px-4 py-3">
+            <div class="px-3 py-2.5 sm:px-4 sm:py-3">
                 <p class="text-xs text-bakery-muted">− Prêmios de rifa</p>
                 <p class="mt-0.5 font-bold tabular-nums text-bakery-ink">{{ $money::format($rafflePrizeCostCents) }}</p>
             </div>
-            <div class="px-4 py-3">
+            <div class="px-3 py-2.5 sm:px-4 sm:py-3">
                 <p class="text-xs text-bakery-muted">= Lucro estimado</p>
                 <p class="mt-0.5 font-bold tabular-nums {{ $estimatedProfitCents >= 0 ? 'text-bakery-success' : 'text-bakery-danger' }}">{{ $money::format($estimatedProfitCents) }}</p>
             </div>

@@ -153,10 +153,10 @@ new #[Layout('layouts::app')] #[Title('Encomendas')] class extends Component
 };
 ?>
 
-<div class="flex flex-col gap-5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+<div class="flex flex-col gap-4 sm:gap-5">
+    <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
         <div>
-            <h1 class="text-2xl font-bold tracking-tight text-bakery-ink">Encomendas</h1>
+            <h1 class="text-xl font-bold tracking-tight text-bakery-ink sm:text-2xl">Encomendas</h1>
             <p class="mt-0.5 text-sm text-bakery-muted tabular-nums">
                 @if ($todayCapacity['count'] > 0)
                     {{ $todayCapacity['count'] }} de {{ $todayCapacity['limit'] }} encomendas de hoje
@@ -166,8 +166,8 @@ new #[Layout('layouts::app')] #[Title('Encomendas')] class extends Component
             </p>
         </div>
 
-        <div class="flex items-center gap-2">
-            <div class="flex rounded-xl border border-bakery-border bg-bakery-surface p-1">
+        <div class="flex w-full items-center gap-2 sm:w-auto">
+            <div class="flex shrink-0 rounded-xl border border-bakery-border bg-bakery-surface p-1">
                 <button
                     type="button"
                     wire:click="$set('viewMode', 'calendar')"
@@ -187,10 +187,10 @@ new #[Layout('layouts::app')] #[Title('Encomendas')] class extends Component
             <a
                 href="{{ route('orders.create') }}"
                 wire:navigate
-                class="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-bakery-accent px-5 text-sm font-semibold text-white transition hover:bg-bakery-accent-dark"
+                class="inline-flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-bakery-accent px-4 text-sm font-semibold text-white transition hover:bg-bakery-accent-dark active:scale-[0.98] sm:flex-initial sm:px-5"
             >
-                <flux:icon.plus variant="solid" class="size-5" />
-                Nova encomenda
+                <flux:icon.plus variant="solid" class="size-5 shrink-0" />
+                <span class="truncate">Nova encomenda</span>
             </a>
         </div>
     </div>
@@ -256,7 +256,7 @@ new #[Layout('layouts::app')] #[Title('Encomendas')] class extends Component
                     <span>Dom</span>
                 </div>
 
-                <div class="grid grid-cols-7 gap-1.5">
+                <div class="grid grid-cols-7 gap-1 sm:gap-1.5">
                     @foreach ($calendarDays as $cell)
                         @php
                             $cellClasses = match (true) {
@@ -269,15 +269,21 @@ new #[Layout('layouts::app')] #[Title('Encomendas')] class extends Component
                             type="button"
                             wire:key="cal-{{ $cell['date'] }}"
                             wire:click="selectDay('{{ $cell['date'] }}')"
-                            class="flex min-h-[62px] flex-col items-center justify-between rounded-xl border p-1.5 text-center transition {{ $cellClasses }} {{ ! $cell['inMonth'] ? 'opacity-45' : '' }}"
+                            class="flex min-h-[56px] flex-col items-center justify-between rounded-xl border p-1 text-center transition sm:min-h-[62px] sm:p-1.5 {{ $cellClasses }} {{ ! $cell['inMonth'] ? 'opacity-45' : '' }}"
                         >
                             <span class="flex size-6 items-center justify-center rounded-full text-xs font-bold tabular-nums {{ $cell['isToday'] ? 'bg-bakery-accent text-white' : '' }}">
                                 {{ $cell['day'] }}
                             </span>
 
                             @if (! $cell['isWorkingDay'])
-                                <span class="text-[10px] font-semibold tabular-nums {{ $cell['count'] > 0 ? 'text-bakery-warning' : 'text-bakery-muted' }}">
-                                    {{ $cell['count'] > 0 ? 'Folga · '.$cell['count'].'/'.$dailyLimit : 'Folga' }}
+                                <span class="text-[10px] font-semibold leading-tight tabular-nums {{ $cell['count'] > 0 ? 'text-bakery-warning' : 'text-bakery-muted' }}">
+                                    @if ($cell['count'] > 0)
+                                        <span class="block sm:inline">Folga</span>
+                                        <span class="hidden sm:inline"> · </span>
+                                        <span class="block sm:inline">{{ $cell['count'] }}/{{ $dailyLimit }}</span>
+                                    @else
+                                        Folga
+                                    @endif
                                 </span>
                             @else
                                 <span class="text-[11px] font-bold tabular-nums {{ $cell['isFull'] ? 'text-bakery-danger' : ($cell['count'] > 0 ? 'text-bakery-accent' : 'text-bakery-muted/80') }}">
@@ -343,12 +349,12 @@ new #[Layout('layouts::app')] #[Title('Encomendas')] class extends Component
             @endforeach
         </div>
 
-        <div class="flex flex-wrap gap-2">
+        <div class="scroll-fade-x -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:gap-2 sm:px-0 sm:pb-0">
             @foreach (['active' => 'Em aberto', 'all' => 'Todos', 'pending' => 'Pedido', 'confirmed' => 'Confirmado', 'preparing' => 'Em preparo', 'ready' => 'Pronto', 'delivered' => 'Entregue'] as $key => $label)
                 <button
                     type="button"
                     wire:click="$set('status', '{{ $key }}')"
-                    class="min-h-[40px] rounded-xl border px-3.5 text-xs font-semibold transition {{ $status === $key ? 'border-bakery-ink bg-bakery-ink text-white' : 'border-bakery-border bg-bakery-surface text-bakery-muted' }}"
+                    class="min-h-[40px] shrink-0 whitespace-nowrap rounded-xl border px-3.5 text-xs font-semibold transition {{ $status === $key ? 'border-bakery-ink bg-bakery-ink text-white' : 'border-bakery-border bg-bakery-surface text-bakery-muted' }}"
                 >
                     {{ $label }}
                 </button>

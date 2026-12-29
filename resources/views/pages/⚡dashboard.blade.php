@@ -104,7 +104,7 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
 };
 ?>
 
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-4 sm:gap-6">
     @if ($configIssues !== [])
         <section role="alert" class="flex flex-col gap-3 rounded-xl border border-bakery-warning/40 bg-bakery-warning-soft p-4 sm:flex-row sm:items-center sm:justify-between">
             <div class="min-w-0">
@@ -125,13 +125,13 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
         </section>
     @endif
 
-    <section class="flex flex-col gap-4 rounded-xl border border-bakery-border bg-bakery-surface p-5">
-        <div class="flex flex-wrap items-center justify-between gap-4">
+    <section class="flex flex-col gap-3 rounded-xl border border-bakery-border bg-bakery-surface p-4 sm:gap-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
             <div>
-                <h1 class="text-2xl font-bold leading-tight tracking-tight text-bakery-ink">
+                <h1 class="text-xl font-bold leading-tight tracking-tight text-bakery-ink sm:text-2xl">
                     Olá{{ $ownerName !== '' ? ', '.$ownerName : '' }}
                 </h1>
-                <p class="mt-1 text-sm text-bakery-muted tabular-nums">
+                <p class="mt-0.5 text-sm text-bakery-muted tabular-nums sm:mt-1">
                     @if ($todayCapacity['count'] > 0)
                         {{ $todayCapacity['count'] }} de {{ $todayCapacity['limit'] }} encomendas de hoje
                     @else
@@ -143,37 +143,37 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
             <a
                 href="{{ route('orders.create') }}"
                 wire:navigate
-                class="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-bakery-accent px-6 text-base font-semibold text-white transition hover:bg-bakery-accent-dark sm:w-auto"
+                class="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-bakery-accent px-5 text-base font-semibold text-white transition hover:bg-bakery-accent-dark active:scale-[0.98] sm:min-h-[48px] sm:w-auto sm:px-6"
             >
                 <flux:icon.plus variant="solid" class="size-5" />
                 Nova encomenda
             </a>
         </div>
 
-        <div class="grid grid-cols-1 divide-y divide-bakery-border rounded-xl border border-bakery-border bg-bakery-bg sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            <div class="px-4 py-3">
+        <div class="grid grid-cols-2 divide-x divide-y divide-bakery-border rounded-xl border border-bakery-border bg-bakery-bg sm:grid-cols-3 sm:divide-y-0">
+            <div class="col-span-2 px-3.5 py-2.5 sm:col-span-1 sm:px-4 sm:py-3">
                 <p class="text-xs font-semibold text-bakery-muted">Vendas brutas do mês</p>
-                <p class="mt-1 text-xl font-bold tabular-nums text-bakery-ink">{{ $money::format($monthSalesCents) }}</p>
+                <p class="mt-0.5 text-lg font-bold tabular-nums text-bakery-ink sm:mt-1 sm:text-xl">{{ $money::format($monthSalesCents) }}</p>
                 <p class="mt-0.5 text-[11px] text-bakery-muted">Encomendas ativas + rifas pagas</p>
             </div>
-            <div class="px-4 py-3">
+            <div class="px-3.5 py-2.5 sm:px-4 sm:py-3">
                 <p class="text-xs font-semibold text-bakery-muted">Sinais a receber</p>
-                <p class="mt-1 text-xl font-bold tabular-nums {{ $pendingDepositsCents > 0 ? 'text-bakery-warning' : 'text-bakery-ink' }}">
+                <p class="mt-0.5 text-lg font-bold tabular-nums sm:mt-1 sm:text-xl {{ $pendingDepositsCents > 0 ? 'text-bakery-warning' : 'text-bakery-ink' }}">
                     {{ $money::format($pendingDepositsCents) }}
                 </p>
-                <p class="mt-0.5 text-[11px] text-bakery-muted">Pedidos aguardando sinal</p>
+                <p class="mt-0.5 text-[11px] text-bakery-muted">Aguardando sinal</p>
             </div>
-            <div class="px-4 py-3">
+            <div class="px-3.5 py-2.5 sm:px-4 sm:py-3">
                 <p class="text-xs font-semibold text-bakery-muted">Restante a receber</p>
-                <p class="mt-1 text-xl font-bold tabular-nums {{ $pendingBalanceCents > 0 ? 'text-bakery-accent' : 'text-bakery-ink' }}">
+                <p class="mt-0.5 text-lg font-bold tabular-nums sm:mt-1 sm:text-xl {{ $pendingBalanceCents > 0 ? 'text-bakery-accent' : 'text-bakery-ink' }}">
                     {{ $money::format($pendingBalanceCents) }}
                 </p>
-                <p class="mt-0.5 text-[11px] text-bakery-muted">Saldo de pedidos em aberto</p>
+                <p class="mt-0.5 text-[11px] text-bakery-muted">Saldo em aberto</p>
             </div>
         </div>
     </section>
 
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <div class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
         <section class="flex flex-col gap-2.5">
             <div class="flex items-center justify-between">
                 <h2 class="text-base font-bold text-bakery-ink">Para hoje</h2>

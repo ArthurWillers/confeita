@@ -83,7 +83,7 @@ new #[Layout('layouts::app')] #[Title('Produtos e receitas')] class extends Comp
         aria-label="Buscar produto"
     />
 
-    <div class="flex gap-2 overflow-x-auto pb-1">
+    <div class="scroll-fade-x -mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5">
         @foreach (['all' => 'Todos', 'available' => 'Disponíveis', 'order_only' => 'Só encomenda'] as $key => $label)
             <button
                 type="button"

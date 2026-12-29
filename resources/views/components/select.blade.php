@@ -89,9 +89,30 @@
             x-cloak
             x-show="open"
             x-transition.opacity.duration.150ms
-            x-bind:class="openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'"
-            class="absolute inset-x-0 z-50 max-w-full overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface shadow-lg"
+            x-on:click="close()"
+            aria-hidden="true"
+            class="fixed inset-0 z-40 bg-bakery-ink/40 sm:hidden"
+        ></div>
+
+        <div
+            x-cloak
+            x-show="open"
+            x-transition.opacity.duration.150ms
+            x-bind:class="openUp ? 'sm:bottom-full sm:mb-1.5 sm:top-auto' : 'sm:top-full sm:mt-1.5 sm:bottom-auto'"
+            class="fixed inset-x-0 bottom-0 z-50 flex max-h-[75dvh] flex-col overflow-hidden rounded-t-2xl border border-bakery-border bg-bakery-surface pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] shadow-xl sm:absolute sm:inset-x-0 sm:max-h-none sm:rounded-xl sm:pb-0 sm:shadow-lg"
         >
+            <div class="flex items-center justify-between gap-2 border-b border-bakery-border px-4 py-2.5 sm:hidden">
+                <span class="truncate text-sm font-bold text-bakery-ink">{{ $label }}</span>
+                <button
+                    type="button"
+                    x-on:click="close(); $refs.trigger?.focus()"
+                    aria-label="Fechar"
+                    class="-mr-1.5 flex size-10 shrink-0 items-center justify-center rounded-xl text-bakery-muted hover:bg-bakery-surface-muted hover:text-bakery-ink"
+                >
+                    <flux:icon.x-mark variant="solid" class="size-5" />
+                </button>
+            </div>
+
             @if ($searchable && count($options) > 5)
                 <div class="border-b border-bakery-border p-2">
                     <input
@@ -105,14 +126,14 @@
                 </div>
             @endif
 
-            <div role="listbox" aria-label="{{ $label }}" class="max-h-48 overflow-y-auto p-1.5">
+            <div role="listbox" aria-label="{{ $label }}" class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 sm:max-h-56">
                 <template x-for="[optVal, optLabel] in filteredEntries()" :key="optVal">
                     <button
                         type="button"
                         role="option"
                         x-bind:aria-selected="String(value) === String(optVal)"
                         x-on:click="choose(optVal)"
-                        class="flex min-h-[48px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-start text-base transition hover:bg-bakery-surface-muted"
+                        class="flex min-h-[46px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-start text-base transition hover:bg-bakery-surface-muted sm:min-h-[44px]"
                         x-bind:class="String(value) === String(optVal) ? 'bg-bakery-accent-soft font-semibold text-bakery-accent' : 'text-bakery-ink'"
                     >
                         <span class="min-w-0 flex-1 break-words" x-text="optLabel"></span>

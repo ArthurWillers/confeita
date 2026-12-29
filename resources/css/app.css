@@ -51,12 +51,16 @@
         background-color: var(--color-bakery-bg);
         color: var(--color-bakery-ink);
         font-size: 16px;
+        overflow-x: clip;
+        overscroll-behavior-x: none;
+        scroll-padding-top: calc(4rem + env(safe-area-inset-top, 0px));
         -webkit-tap-highlight-color: transparent;
     }
 
     body {
         background-color: var(--color-bakery-bg);
         color: var(--color-bakery-ink);
+        overflow-x: clip;
     }
 
     h1, h2, h3 {
@@ -83,6 +87,25 @@
 
 .tabular-nums {
     font-variant-numeric: tabular-nums;
+}
+
+a,
+button,
+[role='button'],
+[type='button'],
+[type='reset'],
+[type='submit'],
+[type='checkbox'],
+[type='radio'],
+input,
+select,
+textarea,
+label,
+[data-flux-label],
+[data-flux-button],
+ui-checkbox,
+ui-radio {
+    touch-action: manipulation;
 }
 
 button,
@@ -113,8 +136,78 @@ ui-radio {
     color: var(--color-bakery-danger);
 }
 
-[data-flux-button] {
-    min-height: 48px;
+:where([data-flux-button]:not(.h-8, .h-6)) {
+    min-height: 46px;
+}
+
+:where([data-flux-button].h-8) {
+    min-height: 40px;
+}
+
+[data-flux-button]:active:not(:disabled) {
+    transform: scale(0.98);
+    transition-duration: 90ms;
+}
+
+@supports (-webkit-touch-callout: none) {
+    input:not([type='checkbox'], [type='radio'], [type='hidden']),
+    textarea,
+    select {
+        font-size: 16px;
+    }
+}
+
+.px-safe-mobile {
+    padding-left: max(0.875rem, env(safe-area-inset-left, 0px));
+    padding-right: max(0.875rem, env(safe-area-inset-right, 0px));
+}
+
+@media (min-width: 640px) {
+    .px-safe-mobile {
+        padding-left: max(1rem, env(safe-area-inset-left, 0px));
+        padding-right: max(1rem, env(safe-area-inset-right, 0px));
+    }
+}
+
+@media (width < 64rem) {
+    .pb-mobile-nav {
+        padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    .sticky-above-nav {
+        bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+.pb-safe-standalone {
+    padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.scroll-fade-x {
+    scrollbar-width: none;
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
+}
+
+.scroll-fade-x::-webkit-scrollbar {
+    display: none;
+}
+
+ui-toast-group {
+    padding-top: env(safe-area-inset-top, 0px);
+}
+
+[data-flux-modal] dialog {
+    overscroll-behavior: contain;
+}
+
+@media (max-width: 639px) {
+    [data-flux-modal] dialog:not([data-flux-flyout]) {
+        max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+        margin-top: auto;
+        margin-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+        padding: 1.25rem;
+    }
 }
 
 :where(

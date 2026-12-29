@@ -416,7 +416,7 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
         <div class="divide-y divide-bakery-border overflow-hidden rounded-2xl border border-bakery-border bg-bakery-surface">
             @foreach ($ingredients as $item)
                 @php($itemAlert = $alertsById->get($item->id))
-                <div wire:key="ing-item-{{ $item->id }}" class="flex items-center justify-between gap-3 px-4 py-3.5">
+                <div wire:key="ing-item-{{ $item->id }}" class="flex flex-col gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-3.5">
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                             <p class="truncate text-base font-semibold text-bakery-ink">{{ $item->name }}</p>
@@ -471,7 +471,7 @@ new #[Layout('layouts::app')] #[Title('Insumos')] class extends Component
                             wire:click="deleteIngredient({{ $item->id }})"
                             wire:confirm="Remover este insumo?"
                             aria-label="Remover {{ $item->name }}"
-                            class="flex size-12 items-center justify-center rounded-xl text-bakery-danger hover:bg-bakery-danger-soft"
+                            class="ms-auto flex size-10 items-center justify-center rounded-xl text-bakery-danger hover:bg-bakery-danger-soft sm:ms-0 sm:size-11"
                         >
                             <flux:icon.trash variant="solid" class="size-5" />
                         </button>
