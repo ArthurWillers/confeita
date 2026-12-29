@@ -205,6 +205,12 @@ class DemoDataManager
         $setting->update(['is_demo_seeded' => true]);
     }
 
+    public function hasRealData(): bool
+    {
+        return Order::query()->where('is_demo', false)->exists()
+            || Customer::query()->where('is_demo', false)->exists();
+    }
+
     public function clear(): void
     {
         Raffle::query()->where('is_demo', true)->delete();

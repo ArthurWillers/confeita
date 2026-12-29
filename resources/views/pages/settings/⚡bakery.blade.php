@@ -34,6 +34,8 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
 
     public bool $isDemoSeeded = false;
 
+    public bool $hasRealData = false;
+
     public function mount(): void
     {
         $this->loadSetting();
@@ -112,6 +114,13 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
 
     public function seedDemo(DemoDataManager $manager): void
     {
+        if ($manager->hasRealData()) {
+            $this->loadSetting();
+            session()->flash('status', 'Sua confeitaria já tem clientes ou encomendas reais. Os dados de exemplo ficam bloqueados para não misturar nos relatórios.');
+
+            return;
+        }
+
         $manager->seed();
         $this->loadSetting();
         session()->flash('status', 'Dados de exemplo carregados.');
@@ -138,6 +147,7 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
         $this->default_margin_percent = max(0, $setting->default_margin_percent);
         $this->working_days = $setting->working_days ?? [2, 3, 4, 5, 6];
         $this->isDemoSeeded = $setting->is_demo_seeded;
+        $this->hasRealData = app(DemoDataManager::class)->hasRealData();
     }
 
     /**
@@ -388,14 +398,22 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
 
             <section class="flex flex-col gap-3 rounded-2xl border border-bakery-border bg-bakery-surface p-5">
                 <h2 class="text-base font-bold text-bakery-ink">Dados de exemplo e início</h2>
-                <p class="text-sm text-bakery-muted">
-                    Use dados de exemplo só se quiser testar telas. Apagar remove apenas os registros de teste.
-                </p>
+                @if ($hasRealData)
+                    <p class="text-sm text-bakery-muted">
+                        Os dados de exemplo ficam ocultos porque sua confeitaria já tem clientes ou encomendas reais.
+                    </p>
+                @else
+                    <p class="text-sm text-bakery-muted">
+                        Use dados de exemplo só se quiser testar telas. Apagar remove apenas os registros de teste.
+                    </p>
+                @endif
 
                 <div class="flex flex-col gap-2.5">
-                    <flux:button type="button" wire:click="seedDemo" class="w-full font-semibold">
-                        Carregar dados de exemplo
-                    </flux:button>
+                    @if (! $hasRealData)
+                        <flux:button type="button" wire:click="seedDemo" class="w-full font-semibold">
+                            Carregar dados de exemplo
+                        </flux:button>
+                    @endif
 
                     @if ($isDemoSeeded)
                         <flux:button
