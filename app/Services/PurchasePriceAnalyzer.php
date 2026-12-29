@@ -28,13 +28,14 @@ class PurchasePriceAnalyzer
     public function analyzeAll(?int $ingredientId = null, ?int $supplierId = null): array
     {
         $purchases = IngredientPurchase::query()
+            ->whereHas('ingredient')
             ->with(['ingredient', 'supplier'])
             ->when($ingredientId !== null, fn ($q) => $q->where('ingredient_id', $ingredientId))
             ->when($supplierId !== null, fn ($q) => $q->where('supplier_id', $supplierId))
             ->orderByDesc('purchased_at')
             ->orderByDesc('id')
             ->get()
-            ->filter(fn (IngredientPurchase $p): bool => $p->ingredient !== null && $p->normalizedUnitPriceCents() > 0)
+            ->filter(fn (IngredientPurchase $p): bool => $p->normalizedUnitPriceCents() > 0)
             ->groupBy('ingredient_id');
 
         $results = [];
@@ -49,9 +50,9 @@ class PurchasePriceAnalyzer
             $cheapest = $group->sortBy(fn (IngredientPurchase $p): int => $p->normalizedUnitPriceCents())->first();
 
             $bestPrice = $cheapest->normalizedUnitPriceCents();
-            $bestSupplier = $cheapest->supplier?->name ?? 'Fornecedor não informado';
+            $bestSupplier = $cheapest->supplier !== null ? $cheapest->supplier->name : 'Fornecedor não informado';
             $lastPrice = $latest->normalizedUnitPriceCents();
-            $lastSupplier = $latest->supplier?->name ?? 'Fornecedor não informado';
+            $lastSupplier = $latest->supplier !== null ? $latest->supplier->name : 'Fornecedor não informado';
 
             $variationPercent = null;
             if ($group->count() >= 2) {
@@ -64,7 +65,7 @@ class PurchasePriceAnalyzer
             }
 
             $bySupplier = [];
-            foreach ($group->groupBy(fn (IngredientPurchase $p): string => $p->supplier?->name ?? 'Fornecedor não informado') as $supplierName => $supGroup) {
+            foreach ($group->groupBy(fn (IngredientPurchase $p): string => $p->supplier !== null ? $p->supplier->name : 'Fornecedor não informado') as $supplierName => $supGroup) {
                 /** @var IngredientPurchase $supLatest */
                 $supLatest = $supGroup->first();
                 $bySupplier[] = [

@@ -88,11 +88,12 @@ class StockService
     public function undoOutOfStock(int $movementId): bool
     {
         $movement = StockMovement::query()
+            ->whereHas('ingredient')
             ->with('ingredient')
             ->where('type', 'out_of_stock')
             ->find($movementId);
 
-        if ($movement === null || $movement->ingredient === null) {
+        if ($movement === null) {
             return false;
         }
 

@@ -115,12 +115,12 @@ class CsvCatalogService
             'recipes' => $this->buildCsv(
                 ['produto', 'insumo', 'quantidade_usada', 'custo_avulso'],
                 RecipeIngredient::query()
+                    ->whereHas('product')
                     ->with(['product', 'ingredient'])
                     ->get()
-                    ->filter(fn (RecipeIngredient $r): bool => $r->product !== null)
                     ->map(fn (RecipeIngredient $r): array => [
                         $r->product->name,
-                        $r->ingredient?->name ?? $r->name,
+                        $r->ingredient !== null ? $r->ingredient->name : $r->name,
                         $r->used_quantity !== null
                             ? (fmod((float) $r->used_quantity, 1.0) === 0.0
                                 ? (string) (int) $r->used_quantity
@@ -135,7 +135,7 @@ class CsvCatalogService
 
     /**
      * @return array{
-     *     rows: array<int, array{line: int, status: string, summary: string, message: string, existing_id: ?int, payload: array<string, mixed>}>,
+     *     rows: array<int, array{line: int, status: string, summary: string, message: string, existing_id: ?int, in_file_duplicate?: bool, payload: array<string, mixed>}>,
      *     valid_count: int,
      *     duplicate_count: int,
      *     error_count: int
@@ -214,7 +214,7 @@ class CsvCatalogService
     }
 
     /**
-     * @param  array<int, array{line: int, status: string, summary: string, message: string, existing_id: ?int, payload: array<string, mixed>}>  $previewRows
+     * @param  array<int, array{line: int, status: string, summary: string, message: string, existing_id: ?int, in_file_duplicate?: bool, payload: array<string, mixed>}>  $previewRows
      * @return array{created: int, updated: int, skipped: int}
      */
     public function commit(string $type, array $previewRows, bool $updateDuplicates = false): array
