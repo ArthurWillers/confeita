@@ -4,6 +4,7 @@ use App\Models\BakerySetting;
 use App\Models\User;
 use App\Services\BackupService;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -183,4 +184,81 @@ test('backup retention keeps only the 14 newest files and daily backup is schedu
         ->map(fn ($event): string => (string) $event->command);
 
     expect($events->contains(fn (string $cmd): bool => str_contains($cmd, 'confeita:backup --zip --keep=14')))->toBeTrue();
+});
+
+test('backup page rejects invalid files and wrong confirmation on restore', function () {
+    $user = User::factory()->create();
+    BakerySetting::factory()->create();
+    $this->actingAs($user);
+
+    $fakeInvalid = UploadedFile::fake()->createWithContent('nao-e-backup.sqlite', 'texto qualquer');
+
+    Livewire::test('pages::backup')
+        ->set('restoreFile', $fakeInvalid)
+        ->set('restoreConfirmation', 'errado')
+        ->call('restoreDatabaseBackup')
+        ->assertHasErrors(['restoreConfirmation']);
+
+    Livewire::test('pages::backup')
+        ->set('restoreFile', $fakeInvalid)
+        ->set('restoreConfirmation', 'RESTAURAR')
+        ->call('restoreDatabaseBackup')
+        ->assertHasErrors(['restoreFile']);
+});
+
+test('backup page restores valid backup file and creates automatic safety copy', function () {
+    $user = User::factory()->create();
+    BakerySetting::factory()->create();
+    $this->actingAs($user);
+
+    $originalDb = config('database.connections.sqlite.database');
+    $existingSafety = glob(storage_path('app/backups/antes-restauracao-*.sqlite')) ?: [];
+    $tempDb = sys_get_temp_dir().'/confeita-ui-restore-db-'.uniqid().'.sqlite';
+    $backupSnapshot = sys_get_temp_dir().'/confeita-ui-restore-snap-'.uniqid().'.sqlite';
+
+    touch($tempDb);
+    config()->set('database.connections.sqlite.database', $tempDb);
+    DB::purge('sqlite');
+    DB::reconnect('sqlite');
+
+    DB::connection('sqlite')->statement('CREATE TABLE sample (id INTEGER PRIMARY KEY, name TEXT)');
+    DB::connection('sqlite')->table('sample')->insert(['name' => 'Estado Original']);
+
+    app(BackupService::class)->createSqliteBackup($backupSnapshot);
+    DB::connection('sqlite')->table('sample')->where('id', 1)->update(['name' => 'Estado Alterado']);
+
+    try {
+        $uploaded = UploadedFile::fake()->createWithContent(
+            'backup.sqlite',
+            (string) file_get_contents($backupSnapshot),
+        );
+
+        Livewire::test('pages::backup')
+            ->set('restoreFile', $uploaded)
+            ->set('restoreConfirmation', 'RESTAURAR')
+            ->call('restoreDatabaseBackup')
+            ->assertHasNoErrors()
+            ->assertSeeText('Backup restaurado com sucesso');
+
+        expect(DB::connection('sqlite')->table('sample')->value('name'))->toBe('Estado Original');
+
+        $newSafety = array_values(array_diff(
+            glob(storage_path('app/backups/antes-restauracao-*.sqlite')) ?: [],
+            $existingSafety,
+        ));
+        expect($newSafety)->toHaveCount(1);
+    } finally {
+        config()->set('database.connections.sqlite.database', $originalDb);
+        DB::purge('sqlite');
+        DB::reconnect('sqlite');
+        @unlink($tempDb);
+        @unlink($backupSnapshot);
+        $newSafety = array_diff(
+            glob(storage_path('app/backups/antes-restauracao-*.sqlite')) ?: [],
+            $existingSafety,
+        );
+        foreach ($newSafety as $file) {
+            @unlink($file);
+        }
+    }
 });

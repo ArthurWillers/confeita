@@ -5,11 +5,19 @@ use Illuminate\Support\Facades\Artisan;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 new #[Layout('layouts::app')] #[Title('Backup')] class extends Component
 {
+    use WithFileUploads;
+
     public string $feedbackMessage = '';
+
+    /** @var mixed */
+    public $restoreFile = null;
+
+    public string $restoreConfirmation = '';
 
     public function downloadDatabaseBackup(): ?StreamedResponse
     {
@@ -28,6 +36,48 @@ new #[Layout('layouts::app')] #[Title('Backup')] class extends Component
         return response()->streamDownload(function () use ($tempPath): void {
             readfile($tempPath);
         }, $filename, ['Content-Type' => 'application/zip']);
+    }
+
+    public function restoreDatabaseBackup(BackupService $backups): void
+    {
+        $this->resetValidation(['restoreFile', 'restoreConfirmation']);
+
+        $this->validate([
+            'restoreFile' => ['required', 'file', 'max:102400'],
+            'restoreConfirmation' => ['required', 'string'],
+        ], [
+            'restoreFile.required' => 'Escolha um arquivo de backup (.zip ou .sqlite).',
+            'restoreConfirmation.required' => 'Digite RESTAURAR para confirmar.',
+        ]);
+
+        if (mb_strtoupper(trim($this->restoreConfirmation)) !== 'RESTAURAR') {
+            $this->addError('restoreConfirmation', 'Digite exatamente a palavra RESTAURAR para confirmar.');
+
+            return;
+        }
+
+        $realPath = $this->restoreFile->getRealPath();
+        if (! is_string($realPath) || (! $backups->isZipFile($realPath) && ! $backups->hasValidSqliteHeader($realPath))) {
+            $this->addError('restoreFile', 'Esse arquivo não é um backup válido do Confeita (.zip ou .sqlite).');
+
+            return;
+        }
+
+        try {
+            $result = $backups->restoreFromFile($realPath);
+        } catch (Throwable $e) {
+            $this->addError('restoreFile', $e->getMessage());
+
+            return;
+        }
+
+        $this->restoreFile = null;
+        $this->restoreConfirmation = '';
+
+        $extra = $result['restored_files'] > 0
+            ? " ({$result['restored_files']} arquivo(s) de foto/logo restaurados)"
+            : '';
+        $this->feedbackMessage = "Backup restaurado com sucesso{$extra}. Uma cópia de segurança dos dados anteriores foi salva automaticamente.";
     }
 
     public function with(BackupService $backups): array
@@ -90,13 +140,58 @@ new #[Layout('layouts::app')] #[Title('Backup')] class extends Component
         </flux:button>
     </section>
 
+    <section class="flex flex-col gap-4 rounded-xl border border-bakery-border bg-bakery-surface p-5">
+        <div>
+            <h2 class="text-base font-bold text-bakery-ink">Restaurar um backup</h2>
+            <p class="mt-1 text-sm text-bakery-muted">
+                Escolha um arquivo de backup (.zip ou .sqlite) salvo antes. O sistema guarda automaticamente uma cópia de segurança dos seus dados atuais antes de restaurar.
+            </p>
+        </div>
+
+        <form wire:submit="restoreDatabaseBackup" class="flex flex-col gap-3.5">
+            <div class="flex flex-col gap-1.5">
+                <label for="restore-backup-file" class="text-[15px] font-semibold text-bakery-ink">
+                    Arquivo de backup (.zip ou .sqlite)
+                </label>
+                <input
+                    id="restore-backup-file"
+                    type="file"
+                    wire:model="restoreFile"
+                    accept=".zip,.sqlite,.db"
+                    class="block min-h-[48px] w-full rounded-xl border border-bakery-input-border bg-bakery-bg px-3 py-2.5 text-sm text-bakery-ink file:mr-3 file:rounded-lg file:border-0 file:bg-bakery-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-bakery-accent"
+                />
+                @error('restoreFile')
+                    <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div class="flex flex-col gap-1">
+                <flux:input
+                    wire:model="restoreConfirmation"
+                    label="Digite RESTAURAR para confirmar"
+                    placeholder="RESTAURAR"
+                    autocomplete="off"
+                />
+                @error('restoreConfirmation')
+                    <p role="alert" class="text-xs font-semibold text-bakery-danger">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <flux:button
+                type="submit"
+                icon="arrow-path"
+                icon:variant="solid"
+                class="w-full !bg-bakery-danger !text-white hover:opacity-90 text-base font-semibold sm:w-fit"
+            >
+                Restaurar backup agora
+            </flux:button>
+        </form>
+    </section>
+
     <section class="flex flex-col gap-2 rounded-xl border border-bakery-border bg-bakery-surface p-5">
-        <h2 class="text-base font-bold text-bakery-ink">Como guardar e restaurar</h2>
+        <h2 class="text-base font-bold text-bakery-ink">Como guardar com segurança</h2>
         <p class="text-sm text-bakery-muted">
             Guarde esse arquivo em um lugar seguro, como Google Drive, e-mail para você mesmo ou computador.
-        </p>
-        <p class="text-sm text-bakery-muted">
-            Se algum dia precisar voltar seus dados, basta enviar o último arquivo de backup para quem instalou o Confeita para você.
         </p>
     </section>
 
