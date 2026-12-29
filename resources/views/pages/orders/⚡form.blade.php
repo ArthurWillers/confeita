@@ -81,7 +81,38 @@ new #[Layout('layouts::app')] #[Title('Nova encomenda')] class extends Component
                 ])
                 ->all();
         } else {
-            $this->addItem();
+            $repeatId = request()->integer('repeat');
+            $repeatedOrder = $repeatId > 0 ? Order::query()->with('items')->find($repeatId) : null;
+
+            if ($repeatedOrder !== null) {
+                $this->customer_id = (string) $repeatedOrder->customer_id;
+                $this->delivery_time = $repeatedOrder->delivery_at->format('H:i');
+                $this->delivery_type = $repeatedOrder->delivery_type->value;
+                $this->delivery_address = $repeatedOrder->delivery_address ?? '';
+                $this->deposit = $repeatedOrder->deposit_cents > 0 ? Money::toInput($repeatedOrder->deposit_cents) : '';
+                $this->notes = $repeatedOrder->notes ?? '';
+                $this->items = $repeatedOrder->items
+                    ->map(fn ($item): array => [
+                        'product_id' => (string) ($item->product_id ?? ''),
+                        'product_name' => $item->product_name,
+                        'unit' => $item->unit,
+                        'quantity' => str_replace('.', ',', rtrim(rtrim((string) $item->quantity, '0'), '.')),
+                        'unit_price' => Money::toInput($item->unit_price_cents),
+                        'notes' => $item->notes ?? '',
+                    ])
+                    ->all();
+
+                if ($this->items === []) {
+                    $this->addItem();
+                }
+            } else {
+                $presetCustomerId = request()->integer('customer');
+                if ($presetCustomerId > 0 && Customer::query()->whereKey($presetCustomerId)->exists()) {
+                    $this->customer_id = (string) $presetCustomerId;
+                }
+
+                $this->addItem();
+            }
         }
     }
 

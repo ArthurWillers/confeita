@@ -8,7 +8,9 @@ use App\Models\Order;
 use App\Models\Raffle;
 use App\Models\RaffleTicket;
 use App\Services\OrderCapacityChecker;
+use App\Services\PixPayload;
 use App\Services\StockService;
+use App\Services\WhatsAppMessageBuilder;
 use App\Support\Money;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
@@ -17,8 +19,12 @@ use Livewire\Component;
 
 new #[Layout('layouts::app')] #[Title('Início')] class extends Component
 {
-    public function with(OrderCapacityChecker $capacityChecker, StockService $stock): array
-    {
+    public function with(
+        OrderCapacityChecker $capacityChecker,
+        StockService $stock,
+        WhatsAppMessageBuilder $whatsApp,
+        PixPayload $pix,
+    ): array {
         $setting = BakerySetting::current();
 
         $todayOrders = Order::query()
@@ -84,6 +90,16 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
 
         $ownerName = filled($setting->owner_name) ? Str::ucfirst(trim($setting->owner_name)) : '';
 
+        $depositChargeUrls = [];
+        foreach ($pendingDepositOrders as $order) {
+            $depositChargeUrls[$order->id] = $whatsApp->orderPixChargeUrl($order, $setting, $pix, isDeposit: true);
+        }
+
+        $balanceChargeUrls = [];
+        foreach ($pendingBalanceOrders as $order) {
+            $balanceChargeUrls[$order->id] = $whatsApp->orderPixChargeUrl($order, $setting, $pix, isDeposit: false);
+        }
+
         return [
             'setting' => $setting,
             'configIssues' => $setting->configurationIssues(),
@@ -93,6 +109,8 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
             'todayCapacity' => $capacityChecker->check(today()),
             'pendingDepositOrders' => $pendingDepositOrders,
             'pendingBalanceOrders' => $pendingBalanceOrders,
+            'depositChargeUrls' => $depositChargeUrls,
+            'balanceChargeUrls' => $balanceChargeUrls,
             'pendingDepositsCents' => (int) $pendingDepositOrders->sum('deposit_cents'),
             'pendingBalanceCents' => (int) $pendingBalanceOrders->sum(fn (Order $o): int => $o->remainingCents()),
             'openRaffles' => $openRaffles,
@@ -297,20 +315,34 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
                     <h2 class="text-base font-bold text-bakery-ink">Falta pagar sinal</h2>
                     <div class="divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface">
                         @foreach ($pendingDepositOrders as $order)
-                            <a
+                            <div
                                 wire:key="home-dep-{{ $order->id }}"
-                                href="{{ route('orders.show', $order) }}"
-                                wire:navigate
-                                class="flex min-h-[56px] items-center justify-between gap-3 px-4 py-3 transition hover:bg-bakery-surface-muted"
+                                class="flex min-h-[56px] items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3"
                             >
-                                <div class="min-w-0">
+                                <a
+                                    href="{{ route('orders.show', $order) }}"
+                                    wire:navigate
+                                    class="min-w-0 flex-1 transition hover:opacity-80"
+                                >
                                     <p class="truncate text-base font-semibold text-bakery-ink">{{ $order->customer->name }}</p>
-                                    <p class="text-xs text-bakery-muted tabular-nums">Entrega {{ $order->delivery_at->format('d/m \à\s H:i') }}</p>
-                                </div>
-                                <span class="shrink-0 text-sm font-bold tabular-nums text-bakery-warning">
-                                    {{ $money::format($order->deposit_cents) }}
-                                </span>
-                            </a>
+                                    <p class="text-xs text-bakery-muted tabular-nums">
+                                        Entrega {{ $order->delivery_at->format('d/m \à\s H:i') }} ·
+                                        <span class="font-bold text-bakery-warning">{{ $money::format($order->deposit_cents) }}</span>
+                                    </p>
+                                </a>
+                                @if (! empty($depositChargeUrls[$order->id]))
+                                    <a
+                                        href="{{ $depositChargeUrls[$order->id] }}"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label="Cobrar sinal de {{ $order->customer->name }} no WhatsApp"
+                                        class="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-bakery-success px-3 text-xs font-semibold text-white transition hover:opacity-90 active:scale-[0.98]"
+                                    >
+                                        <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-4 shrink-0" />
+                                        Cobrar
+                                    </a>
+                                @endif
+                            </div>
                         @endforeach
                     </div>
                 </section>
@@ -321,20 +353,34 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
                     <h2 class="text-base font-bold text-bakery-ink">Falta pagar restante</h2>
                     <div class="divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface">
                         @foreach ($pendingBalanceOrders as $order)
-                            <a
+                            <div
                                 wire:key="home-bal-{{ $order->id }}"
-                                href="{{ route('orders.show', $order) }}"
-                                wire:navigate
-                                class="flex min-h-[56px] items-center justify-between gap-3 px-4 py-3 transition hover:bg-bakery-surface-muted"
+                                class="flex min-h-[56px] items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3"
                             >
-                                <div class="min-w-0">
+                                <a
+                                    href="{{ route('orders.show', $order) }}"
+                                    wire:navigate
+                                    class="min-w-0 flex-1 transition hover:opacity-80"
+                                >
                                     <p class="truncate text-base font-semibold text-bakery-ink">{{ $order->customer->name }}</p>
-                                    <p class="text-xs text-bakery-muted tabular-nums">Entrega {{ $order->delivery_at->format('d/m \à\s H:i') }}</p>
-                                </div>
-                                <span class="shrink-0 text-sm font-bold tabular-nums text-bakery-accent">
-                                    {{ $money::format($order->remainingCents()) }}
-                                </span>
-                            </a>
+                                    <p class="text-xs text-bakery-muted tabular-nums">
+                                        Entrega {{ $order->delivery_at->format('d/m \à\s H:i') }} ·
+                                        <span class="font-bold text-bakery-accent">{{ $money::format($order->remainingCents()) }}</span>
+                                    </p>
+                                </a>
+                                @if (! empty($balanceChargeUrls[$order->id]))
+                                    <a
+                                        href="{{ $balanceChargeUrls[$order->id] }}"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label="Cobrar restante de {{ $order->customer->name }} no WhatsApp"
+                                        class="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-bakery-success px-3 text-xs font-semibold text-white transition hover:opacity-90 active:scale-[0.98]"
+                                    >
+                                        <flux:icon.chat-bubble-left-ellipsis variant="solid" class="size-4 shrink-0" />
+                                        Cobrar
+                                    </a>
+                                @endif
+                            </div>
                         @endforeach
                     </div>
                 </section>

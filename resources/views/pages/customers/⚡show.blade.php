@@ -136,7 +136,7 @@ new #[Layout('layouts::app')] #[Title('Cliente')] class extends Component
     <section class="flex flex-col gap-3">
         <div class="flex items-center justify-between">
             <h2 class="text-base font-bold text-bakery-ink">Histórico de compras</h2>
-            <a href="{{ route('orders.create') }}" wire:navigate class="text-sm font-semibold text-bakery-accent hover:underline">
+            <a href="{{ route('orders.create', ['customer' => $customer->id]) }}" wire:navigate class="text-sm font-semibold text-bakery-accent hover:underline">
                 + Nova encomenda
             </a>
         </div>
@@ -150,23 +150,32 @@ new #[Layout('layouts::app')] #[Title('Cliente')] class extends Component
         @else
             <div class="divide-y divide-bakery-border overflow-hidden rounded-2xl border border-bakery-border bg-bakery-surface">
                 @foreach ($orders as $order)
-                    <a
+                    <div
                         wire:key="cust-order-{{ $order->id }}"
-                        href="{{ route('orders.show', $order) }}"
-                        wire:navigate
-                        class="flex min-h-[60px] items-center justify-between gap-3 px-4 py-3 hover:bg-bakery-surface-muted"
+                        class="flex min-h-[60px] items-center justify-between gap-2.5 px-3.5 py-3 sm:px-4"
                     >
-                        <div class="min-w-0">
-                            <p class="text-sm font-bold text-bakery-ink tabular-nums">{{ $order->delivery_at->format('d/m/Y H:i') }}</p>
+                        <a
+                            href="{{ route('orders.show', $order) }}"
+                            wire:navigate
+                            class="min-w-0 flex-1 transition hover:opacity-80"
+                        >
+                            <p class="text-sm font-bold text-bakery-ink tabular-nums">
+                                {{ $order->delivery_at->format('d/m/Y H:i') }} · {{ \App\Support\Money::format($order->total_cents) }}
+                            </p>
                             <p class="truncate text-xs text-bakery-muted">
                                 {{ $order->items->map(fn ($item) => $item->formattedQuantity().' '.$item->unit.' '.$item->product_name)->implode(', ') }}
                             </p>
-                        </div>
-                        <div class="shrink-0 text-right">
-                            <p class="text-sm font-bold tabular-nums text-bakery-ink">{{ \App\Support\Money::format($order->total_cents) }}</p>
-                            <p class="text-xs font-semibold text-bakery-muted">{{ $order->status->label() }}</p>
-                        </div>
-                    </a>
+                            <p class="mt-0.5 text-[11px] font-semibold text-bakery-muted">{{ $order->status->label() }}</p>
+                        </a>
+                        <a
+                            href="{{ route('orders.create', ['repeat' => $order->id]) }}"
+                            wire:navigate
+                            class="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-bakery-border bg-bakery-bg px-3 text-xs font-semibold text-bakery-ink transition hover:bg-bakery-surface-muted active:scale-[0.98]"
+                        >
+                            <flux:icon.arrow-path variant="solid" class="size-3.5 text-bakery-accent" />
+                            Repetir
+                        </a>
+                    </div>
                 @endforeach
             </div>
         @endif

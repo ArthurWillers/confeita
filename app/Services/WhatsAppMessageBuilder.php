@@ -58,6 +58,53 @@ class WhatsAppMessageBuilder
         return $message."\n\nQuando pagar, me manda o comprovante por aqui.";
     }
 
+    public function orderBalanceRequest(Order $order, ?string $pixCode = null): string
+    {
+        $date = $order->delivery_at->format('d/m');
+        $amount = Money::format($order->remainingCents());
+
+        $message = "Oi, {$order->customer->name}! O restante da sua encomenda do dia {$date} é de {$amount}.";
+
+        if ($pixCode !== null && $pixCode !== '') {
+            $message .= "\n\nPix copia e cola:\n{$pixCode}";
+        }
+
+        return $message."\n\nQuando pagar, me manda o comprovante por aqui.";
+    }
+
+    public function orderPixChargeUrl(Order $order, BakerySetting $setting, PixPayload $pix, bool $isDeposit): string
+    {
+        $phone = (string) ($order->customer->phone ?? '');
+        if (trim($phone) === '') {
+            return '';
+        }
+
+        $amountCents = $isDeposit
+            ? ($order->deposit_cents > 0 ? $order->deposit_cents : $order->total_cents)
+            : $order->remainingCents();
+
+        if ($amountCents <= 0) {
+            return '';
+        }
+
+        $pixCode = null;
+        if ($setting->hasValidPixConfiguration()) {
+            $pixCode = $pix->generate(
+                pixKey: $setting->pix_key,
+                merchantName: $setting->pixMerchantName(),
+                merchantCity: $setting->pix_city,
+                amountCents: $amountCents,
+                txid: 'ENC'.$order->id,
+            );
+        }
+
+        $message = $isDeposit
+            ? $this->orderDepositRequest($order, $pixCode)
+            : $this->orderBalanceRequest($order, $pixCode);
+
+        return $this->url($phone, $message);
+    }
+
     public function orderPickupReminder(Order $order): string
     {
         $date = $order->delivery_at->format('d/m \à\s H:i');
