@@ -4,40 +4,44 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Services\BackupService;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class BackupDatabaseCommand extends Command
 {
-    protected $signature = 'confeita:backup {--path= : Caminho opcional do arquivo de destino}';
+    protected $signature = 'confeita:backup
+        {--path= : Caminho opcional do arquivo de destino (.sqlite ou .zip)}
+        {--zip : Gera backup completo em .zip (SQLite + fotos e logo)}
+        {--keep=14 : Quantidade máxima de backups automáticos mantidos na pasta padrão}';
 
-    protected $description = 'Cria um backup completo e consistente do banco SQLite';
+    protected $description = 'Cria um backup completo do banco SQLite (e fotos/logo em .zip) com retenção automática';
 
-    public function handle(): int
+    public function handle(BackupService $backups): int
     {
-        $source = (string) config('database.connections.sqlite.database');
+        $pathOption = (string) ($this->option('path') ?? '');
+        $useZip = (bool) $this->option('zip') || str_ends_with(mb_strtolower($pathOption), '.zip');
+        $targetPath = $pathOption !== '' ? $pathOption : null;
 
-        if ($source === '' || $source === ':memory:' || ! file_exists($source)) {
-            $this->error('Banco SQLite não encontrado para backup.');
+        try {
+            $savedPath = $useZip
+                ? $backups->createFullZipBackup($targetPath)
+                : $backups->createSqliteBackup($targetPath);
+        } catch (Throwable $e) {
+            $this->error($e->getMessage());
 
             return self::FAILURE;
         }
 
-        $target = (string) ($this->option('path') ?: storage_path('app/backups/confeita-'.now('America/Sao_Paulo')->format('Y-m-d-His').'.sqlite'));
-        $dir = dirname($target);
-
-        if (! is_dir($dir)) {
-            mkdir($dir, 0755, true);
+        if ($targetPath === null) {
+            $keep = max(1, (int) $this->option('keep'));
+            $removed = $backups->pruneBackups($keep);
+            if ($removed > 0) {
+                $this->line("Retenção aplicada: {$removed} backup(s) antigo(s) removido(s).");
+            }
         }
 
-        if (file_exists($target)) {
-            unlink($target);
-        }
-
-        $escaped = str_replace("'", "''", $target);
-        DB::connection('sqlite')->statement("VACUUM INTO '{$escaped}'");
-
-        $this->info("Backup salvo em: {$target}");
+        $this->info("Backup salvo em: {$savedPath}");
 
         return self::SUCCESS;
     }

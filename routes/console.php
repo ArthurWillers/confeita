@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('confeita:daily-reminders')->dailyAt('07:00');
+Schedule::command('confeita:backup --zip --keep=14')->dailyAt('03:00');

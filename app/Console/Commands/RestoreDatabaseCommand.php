@@ -4,28 +4,22 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Services\BackupService;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class RestoreDatabaseCommand extends Command
 {
-    protected $signature = 'confeita:restore {file : Caminho do arquivo .sqlite de backup} {--force : Confirmar restauração sem perguntar}';
+    protected $signature = 'confeita:restore {file : Caminho do arquivo .sqlite ou .zip de backup} {--force : Confirmar restauração sem perguntar}';
 
-    protected $description = 'Restaura um backup completo do banco SQLite com cópia de segurança prévia';
+    protected $description = 'Restaura um backup completo (.sqlite ou .zip) com cópia de segurança prévia';
 
-    public function handle(): int
+    public function handle(BackupService $backups): int
     {
         $backupFile = (string) $this->argument('file');
 
         if (! file_exists($backupFile)) {
             $this->error("Arquivo de backup não encontrado: {$backupFile}");
-
-            return self::FAILURE;
-        }
-
-        $header = file_get_contents($backupFile, false, null, 0, 16);
-        if ($header === false || ! str_starts_with($header, 'SQLite format 3')) {
-            $this->error('O arquivo informado não é um banco SQLite válido.');
 
             return self::FAILURE;
         }
@@ -43,20 +37,21 @@ class RestoreDatabaseCommand extends Command
             return self::SUCCESS;
         }
 
-        $safetyDir = storage_path('app/backups');
-        if (! is_dir($safetyDir)) {
-            mkdir($safetyDir, 0755, true);
+        try {
+            $result = $backups->restoreFromFile($backupFile);
+        } catch (Throwable $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
         }
 
-        if (file_exists($target)) {
-            $safetyPath = $safetyDir.'/antes-restauracao-'.now('America/Sao_Paulo')->format('Y-m-d-His').'.sqlite';
-            copy($target, $safetyPath);
-            $this->line("Cópia de segurança criada em: {$safetyPath}");
+        if ($result['safety_path'] !== null) {
+            $this->line("Cópia de segurança criada em: {$result['safety_path']}");
         }
 
-        DB::purge('sqlite');
-        copy($backupFile, $target);
-        DB::reconnect('sqlite');
+        if ($result['restored_files'] > 0) {
+            $this->line("Arquivos de fotos/logo restaurados: {$result['restored_files']}");
+        }
 
         $this->info('Banco restaurado com sucesso.');
 

@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\BackupService;
 use Illuminate\Support\Facades\Artisan;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -12,10 +13,10 @@ new #[Layout('layouts::app')] #[Title('Backup')] class extends Component
 
     public function downloadDatabaseBackup(): ?StreamedResponse
     {
-        $filename = 'backup-confeita-'.now('America/Sao_Paulo')->format('Y-m-d-His').'.sqlite';
+        $filename = 'backup-confeita-'.now('America/Sao_Paulo')->format('Y-m-d-His').'.zip';
         $tempPath = storage_path('app/backups/'.$filename);
 
-        $exitCode = Artisan::call('confeita:backup', ['--path' => $tempPath]);
+        $exitCode = Artisan::call('confeita:backup', ['--path' => $tempPath, '--zip' => true]);
         if ($exitCode !== 0 || ! file_exists($tempPath)) {
             $this->addError('backup', 'Não deu para gerar o backup agora. Tente de novo em alguns segundos.');
 
@@ -26,7 +27,14 @@ new #[Layout('layouts::app')] #[Title('Backup')] class extends Component
 
         return response()->streamDownload(function () use ($tempPath): void {
             readfile($tempPath);
-        }, $filename, ['Content-Type' => 'application/octet-stream']);
+        }, $filename, ['Content-Type' => 'application/zip']);
+    }
+
+    public function with(BackupService $backups): array
+    {
+        return [
+            'latestBackup' => $backups->latestBackupInfo(),
+        ];
     }
 };
 ?>
@@ -55,7 +63,14 @@ new #[Layout('layouts::app')] #[Title('Backup')] class extends Component
         <div>
             <h2 class="text-base font-bold text-bakery-ink">Cópia completa da confeitaria</h2>
             <p class="mt-1 text-sm text-bakery-muted">
-                O arquivo salvo contém tudo o que está cadastrado no sistema hoje. Baixe uma vez por semana ou antes de trocar de celular.
+                O arquivo salvo inclui seus dados, fotos de produtos e logo. O sistema também faz uma cópia automática todo dia (mantendo as 14 mais recentes).
+            </p>
+            <p class="mt-2 text-xs font-semibold text-bakery-muted tabular-nums">
+                @if ($latestBackup !== null)
+                    Último backup salvo: {{ $latestBackup['created_at']->format('d/m/Y \à\s H:i') }} ({{ $latestBackup['filename'] }})
+                @else
+                    Nenhum backup salvo ainda.
+                @endif
             </p>
         </div>
 
