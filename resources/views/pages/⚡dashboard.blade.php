@@ -97,6 +97,7 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
             'pendingBalanceCents' => (int) $pendingBalanceOrders->sum(fn (Order $o): int => $o->remainingCents()),
             'openRaffles' => $openRaffles,
             'lowStockAlerts' => $stock->lowStockAlerts()->take(5),
+            'productionSummary' => $stock->productionSummaryForTodayAndTomorrow(),
             'monthSalesCents' => $monthOrderSalesCents + $monthRaffleSalesCents,
             'money' => Money::class,
         ];
@@ -244,6 +245,50 @@ new #[Layout('layouts::app')] #[Title('Início')] class extends Component
             @endif
         </section>
     </div>
+
+    @if ($productionSummary['products'] !== [])
+        <section class="flex flex-col gap-2.5">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-base font-bold text-bakery-ink">Produção de hoje e amanhã</h2>
+                <span class="text-xs font-semibold text-bakery-muted">Confirmadas e em preparo</span>
+            </div>
+
+            <div class="divide-y divide-bakery-border overflow-hidden rounded-xl border border-bakery-border bg-bakery-surface">
+                @foreach ($productionSummary['products'] as $item)
+                    <div
+                        wire:key="home-prod-{{ md5($item['name'].'|'.$item['unit']) }}"
+                        class="flex min-h-[48px] items-center justify-between gap-3 px-4 py-2.5"
+                    >
+                        <div class="min-w-0">
+                            <p class="truncate text-sm font-semibold text-bakery-ink">{{ $item['name'] }}</p>
+                            <p class="text-xs text-bakery-muted tabular-nums">
+                                {{ $item['orders_count'] }} {{ $item['orders_count'] === 1 ? 'encomenda' : 'encomendas' }}
+                            </p>
+                        </div>
+                        <span class="shrink-0 rounded-full bg-bakery-accent-soft px-3 py-1 text-xs font-bold tabular-nums text-bakery-accent">
+                            {{ $item['formatted_quantity'] }} {{ $item['unit'] }}
+                        </span>
+                    </div>
+                @endforeach
+            </div>
+
+            @if ($productionSummary['insufficient_ingredients'] !== [])
+                <div role="alert" class="rounded-xl border border-bakery-warning/40 bg-bakery-warning-soft px-4 py-3 text-sm text-bakery-warning">
+                    <p class="font-bold">Insumos faltando para esta produção</p>
+                    <ul class="mt-1.5 flex flex-col gap-1 text-xs">
+                        @foreach ($productionSummary['insufficient_ingredients'] as $shortage)
+                            <li wire:key="home-shortage-{{ $shortage['ingredient']->id }}" class="tabular-nums">
+                                <strong>{{ $shortage['ingredient']->name }}:</strong>
+                                falta {{ \App\Models\Ingredient::formatQuantityWithUnit($shortage['missing'], $shortage['ingredient']->unit) }}
+                                (precisa {{ \App\Models\Ingredient::formatQuantityWithUnit($shortage['needed'], $shortage['ingredient']->unit) }},
+                                tem {{ \App\Models\Ingredient::formatQuantityWithUnit($shortage['stock'], $shortage['ingredient']->unit) }})
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+        </section>
+    @endif
 
     @if ($pendingDepositOrders->isNotEmpty() || $pendingBalanceOrders->isNotEmpty())
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">

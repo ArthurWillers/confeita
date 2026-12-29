@@ -3,7 +3,9 @@
 use App\Enums\OrderStatus;
 use App\Models\BakerySetting;
 use App\Models\Customer;
+use App\Models\Ingredient;
 use App\Models\Order;
+use App\Models\Product;
 use App\Models\User;
 use App\Services\RaffleService;
 
@@ -93,4 +95,93 @@ test('dashboard and more screens display pwa install prompt with android and iph
         ->assertSeeText('Instalar app no celular')
         ->assertSeeText('Android (Chrome)')
         ->assertSeeText('iPhone (Safari)');
+});
+
+test('dashboard aggregates today and tomorrow production for confirmed/preparing orders and flags missing ingredients', function () {
+    $user = User::factory()->create();
+    BakerySetting::factory()->create();
+    $this->actingAs($user);
+
+    $customer = Customer::factory()->create();
+    $chocolate = Ingredient::factory()->create([
+        'name' => 'Chocolate 50%',
+        'unit' => 'g',
+        'stock_quantity' => 300,
+    ]);
+    $sugar = Ingredient::factory()->create([
+        'name' => 'Açúcar refinado',
+        'unit' => 'g',
+        'stock_quantity' => 5000,
+    ]);
+
+    $cake = Product::factory()->create(['name' => 'Bolo Trufado', 'yield_quantity' => 1]);
+    $cake->ingredients()->create([
+        'ingredient_id' => $chocolate->id,
+        'name' => $chocolate->name,
+        'quantity_label' => '200 g',
+        'used_quantity' => 200,
+        'cost_cents' => 800,
+    ]);
+    $cake->ingredients()->create([
+        'ingredient_id' => $sugar->id,
+        'name' => $sugar->name,
+        'quantity_label' => '150 g',
+        'used_quantity' => 150,
+        'cost_cents' => 200,
+    ]);
+
+    $orderToday = Order::factory()->create([
+        'customer_id' => $customer->id,
+        'delivery_at' => today()->setTime(14, 0),
+        'status' => OrderStatus::Confirmed,
+    ]);
+    $orderToday->items()->create([
+        'product_id' => $cake->id,
+        'product_name' => $cake->name,
+        'unit' => 'kg',
+        'quantity' => 2,
+        'unit_price_cents' => 9000,
+        'subtotal_cents' => 18000,
+    ]);
+
+    $orderTomorrow = Order::factory()->create([
+        'customer_id' => $customer->id,
+        'delivery_at' => today()->addDay()->setTime(10, 0),
+        'status' => OrderStatus::Preparing,
+    ]);
+    $orderTomorrow->items()->create([
+        'product_id' => $cake->id,
+        'product_name' => $cake->name,
+        'unit' => 'kg',
+        'quantity' => 1,
+        'unit_price_cents' => 9000,
+        'subtotal_cents' => 9000,
+    ]);
+
+    // Pedido apenas "Pedido" (não confirmado) não deve entrar na produção
+    $pendingOrder = Order::factory()->create([
+        'customer_id' => $customer->id,
+        'delivery_at' => today()->setTime(18, 0),
+        'status' => OrderStatus::Pending,
+    ]);
+    $pendingOrder->items()->create([
+        'product_id' => $cake->id,
+        'product_name' => $cake->name,
+        'unit' => 'kg',
+        'quantity' => 5,
+        'unit_price_cents' => 9000,
+        'subtotal_cents' => 45000,
+    ]);
+
+    // Total esperado: 3 kg de Bolo Trufado (2 encomendas); Chocolate 50%: precisa 600 g, tem 300 g, falta 300 g
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertSeeText('Produção de hoje e amanhã')
+        ->assertSeeText('Bolo Trufado')
+        ->assertSeeText('3 kg')
+        ->assertSeeText('2 encomendas')
+        ->assertSeeText('Insumos faltando para esta produção')
+        ->assertSeeText('Chocolate 50%:')
+        ->assertSeeText('falta 300 g')
+        ->assertDontSeeText('Açúcar refinado:');
 });

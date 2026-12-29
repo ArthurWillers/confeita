@@ -294,4 +294,112 @@ class StockService
 
         return implode("\n", $lines);
     }
+
+    /**
+     * Aggregate products to produce today and tomorrow (confirmed or preparing orders)
+     * plus any linked ingredients whose current stock is insufficient for this production.
+     *
+     * @return array{
+     *     products: array<int, array{name: string, unit: string, quantity: float, formatted_quantity: string, orders_count: int}>,
+     *     insufficient_ingredients: array<int, array{ingredient: Ingredient, needed: float, stock: float, missing: float}>
+     * }
+     */
+    public function productionSummaryForTodayAndTomorrow(): array
+    {
+        $orders = Order::query()
+            ->with(['items.product.ingredients.ingredient'])
+            ->whereBetween('delivery_at', [today()->startOfDay(), today()->addDay()->endOfDay()])
+            ->whereIn('status', [
+                OrderStatus::Confirmed->value,
+                OrderStatus::Preparing->value,
+            ])
+            ->get();
+
+        $productMap = [];
+        $ingredientNeeds = [];
+
+        foreach ($orders as $order) {
+            foreach ($order->items as $item) {
+                $key = mb_strtolower(trim($item->product_name)).'|'.$item->unit;
+                if (! isset($productMap[$key])) {
+                    $productMap[$key] = [
+                        'name' => $item->product_name,
+                        'unit' => $item->unit,
+                        'quantity' => 0.0,
+                        'order_ids' => [],
+                    ];
+                }
+
+                $productMap[$key]['quantity'] = round($productMap[$key]['quantity'] + (float) $item->quantity, 2);
+                $productMap[$key]['order_ids'][$order->id] = true;
+
+                $product = $item->product;
+                if ($product === null) {
+                    continue;
+                }
+
+                $yield = max(1, (int) $product->yield_quantity);
+                $factor = (float) $item->quantity / $yield;
+
+                foreach ($product->ingredients as $recipeLine) {
+                    if ($recipeLine->ingredient_id === null || $recipeLine->ingredient === null) {
+                        continue;
+                    }
+
+                    $usedQty = (float) ($recipeLine->used_quantity ?? 0);
+                    if ($usedQty <= 0) {
+                        continue;
+                    }
+
+                    $ing = $recipeLine->ingredient;
+                    if (! isset($ingredientNeeds[$ing->id])) {
+                        $ingredientNeeds[$ing->id] = [
+                            'ingredient' => $ing,
+                            'needed' => 0.0,
+                        ];
+                    }
+
+                    $ingredientNeeds[$ing->id]['needed'] = round($ingredientNeeds[$ing->id]['needed'] + ($usedQty * $factor), 2);
+                }
+            }
+        }
+
+        $products = [];
+        foreach ($productMap as $row) {
+            $qty = $row['quantity'];
+            $formatted = fmod($qty, 1.0) === 0.0
+                ? (string) (int) $qty
+                : str_replace('.', ',', rtrim(rtrim(number_format($qty, 2, '.', ''), '0'), '.'));
+
+            $products[] = [
+                'name' => $row['name'],
+                'unit' => $row['unit'],
+                'quantity' => $qty,
+                'formatted_quantity' => $formatted,
+                'orders_count' => count($row['order_ids']),
+            ];
+        }
+
+        usort($products, static fn (array $a, array $b): int => strcmp($a['name'], $b['name']));
+
+        $insufficient = [];
+        foreach ($ingredientNeeds as $need) {
+            $stock = (float) $need['ingredient']->stock_quantity;
+            if ($need['needed'] > $stock) {
+                $insufficient[] = [
+                    'ingredient' => $need['ingredient'],
+                    'needed' => $need['needed'],
+                    'stock' => $stock,
+                    'missing' => round($need['needed'] - $stock, 2),
+                ];
+            }
+        }
+
+        usort($insufficient, static fn (array $a, array $b): int => strcmp($a['ingredient']->name, $b['ingredient']->name));
+
+        return [
+            'products' => $products,
+            'insufficient_ingredients' => $insufficient,
+        ];
+    }
 }
