@@ -1,7 +1,10 @@
 <?php
 
 use App\Models\BakerySetting;
+use App\Models\Customer;
+use App\Models\Ingredient;
 use App\Models\Order;
+use App\Models\Product;
 use App\Models\Raffle;
 use App\Models\User;
 use App\Services\DemoDataManager;
@@ -217,4 +220,65 @@ test('pwa manifest, service worker and icons are valid and installable', functio
         ->and($manifest['lang'])->toBe('pt-BR')
         ->and($manifest['start_url'])->toBe('/inicio')
         ->and($manifest['theme_color'])->toBe('#9F2D45');
+});
+
+test('starting initial onboarding empty also clears preexisting non-demo records', function () {
+    $user = User::factory()->create();
+    BakerySetting::factory()->pendingOnboarding()->create();
+
+    $customer = Customer::factory()->create(['is_demo' => false]);
+    Product::factory()->create(['is_demo' => false]);
+    Ingredient::factory()->create(['is_demo' => false]);
+    Order::factory()->create(['customer_id' => $customer->id, 'is_demo' => false]);
+    Raffle::factory()->create(['is_demo' => false]);
+
+    $this->actingAs($user);
+
+    Livewire::test('pages::onboarding')
+        ->set('bakery_name', 'Bolos Limpos')
+        ->call('finish', false)
+        ->assertRedirect(route('dashboard'));
+
+    expect(Customer::query()->count())->toBe(0)
+        ->and(Product::query()->count())->toBe(0)
+        ->and(Ingredient::query()->count())->toBe(0)
+        ->and(Order::query()->count())->toBe(0)
+        ->and(Raffle::query()->count())->toBe(0);
+});
+
+test('skipping initial onboarding also clears preexisting demo and non-demo records', function () {
+    $user = User::factory()->create();
+    BakerySetting::factory()->pendingOnboarding()->create();
+
+    $customer = Customer::factory()->create(['is_demo' => false]);
+    Order::factory()->create(['customer_id' => $customer->id, 'is_demo' => false]);
+    app(DemoDataManager::class)->seed();
+
+    $this->actingAs($user);
+
+    Livewire::test('pages::onboarding')
+        ->call('skip')
+        ->assertRedirect(route('dashboard'));
+
+    expect(Customer::query()->count())->toBe(0)
+        ->and(Order::query()->count())->toBe(0)
+        ->and(Product::query()->count())->toBe(0)
+        ->and(Raffle::query()->count())->toBe(0)
+        ->and(BakerySetting::current()->onboarding_completed_at)->not->toBeNull();
+});
+
+test('onboarding never wipes real data once onboarding was already completed', function () {
+    $user = User::factory()->create();
+    BakerySetting::current()->update(['onboarding_completed_at' => now()]);
+
+    $customer = Customer::factory()->create(['name' => 'Cliente Real', 'is_demo' => false]);
+    Order::factory()->create(['customer_id' => $customer->id, 'is_demo' => false]);
+
+    $this->actingAs($user);
+
+    Livewire::test('pages::onboarding')
+        ->assertRedirect(route('dashboard'));
+
+    expect(Customer::query()->where('name', 'Cliente Real')->exists())->toBeTrue()
+        ->and(Order::query()->count())->toBe(1);
 });

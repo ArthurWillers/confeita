@@ -257,6 +257,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
 
         $parsedPix = PixKeyValidator::parse($this->pix_key);
         $setting = BakerySetting::current();
+        $wasInitialOnboarding = $setting->onboarding_completed_at === null;
         $cleanBakery = trim($this->bakery_name);
         $cleanOwner = trim($this->owner_name);
         $setting->update([
@@ -272,10 +273,14 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
             'onboarding_completed_at' => now(),
         ]);
 
+        $demoManager = app(DemoDataManager::class);
+
         if ($withDemoData) {
-            app(DemoDataManager::class)->seed();
+            $demoManager->seed();
+        } elseif ($wasInitialOnboarding) {
+            $demoManager->clearAllForFreshOnboarding();
         } else {
-            app(DemoDataManager::class)->clear();
+            $demoManager->clear();
         }
 
         session()->flash('status', 'Tudo pronto! Sua confeitaria já está configurada.');
@@ -292,6 +297,7 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
         $this->ensureAccountCreated();
 
         $setting = BakerySetting::current();
+        $wasInitialOnboarding = $setting->onboarding_completed_at === null;
         $cleanBakery = trim($this->bakery_name);
         $cleanOwner = trim($this->owner_name);
         $setting->update([
@@ -299,6 +305,10 @@ new #[Layout('layouts::app', ['showNav' => false])] #[Title('Configuração inic
             'owner_name' => ($cleanOwner !== '' && PixKeyValidator::isRealName($cleanOwner)) ? Str::ucfirst($cleanOwner) : $setting->owner_name,
             'onboarding_completed_at' => now(),
         ]);
+
+        if ($wasInitialOnboarding) {
+            app(DemoDataManager::class)->clearAllForFreshOnboarding();
+        }
 
         $this->redirectRoute('dashboard', navigate: true);
     }

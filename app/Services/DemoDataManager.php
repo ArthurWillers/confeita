@@ -8,9 +8,18 @@ use App\Enums\ProductAvailability;
 use App\Enums\ProductUnit;
 use App\Models\BakerySetting;
 use App\Models\Customer;
+use App\Models\Ingredient;
+use App\Models\IngredientPurchase;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Raffle;
+use App\Models\RafflePrize;
+use App\Models\RaffleTicket;
+use App\Models\RecipeIngredient;
+use App\Models\StockMovement;
+use App\Models\Supplier;
+use Illuminate\Support\Facades\DB;
 
 class DemoDataManager
 {
@@ -219,5 +228,28 @@ class DemoDataManager
         Customer::query()->where('is_demo', true)->delete();
 
         BakerySetting::current()->update(['is_demo_seeded' => false]);
+    }
+
+    /**
+     * Limpa todos os dados de negócio durante o onboarding inicial para garantir base vazia.
+     */
+    public function clearAllForFreshOnboarding(): void
+    {
+        DB::transaction(function (): void {
+            RafflePrize::query()->delete();
+            RaffleTicket::query()->delete();
+            Raffle::query()->delete();
+            OrderItem::query()->delete();
+            Order::query()->delete();
+            StockMovement::query()->delete();
+            IngredientPurchase::query()->delete();
+            RecipeIngredient::query()->delete();
+            Product::query()->delete();
+            Ingredient::query()->delete();
+            Supplier::query()->delete();
+            Customer::query()->delete();
+
+            BakerySetting::current()->update(['is_demo_seeded' => false]);
+        });
     }
 }
