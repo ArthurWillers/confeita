@@ -108,7 +108,7 @@ class UpdateAppCommand extends Command
 
             if (! is_link(public_path('storage'))) {
                 $this->info('Criando link simbólico do storage...');
-                $this->callSilent('storage:link', ['--relative' => true]);
+                $this->callSilent('storage:link');
             }
 
             if ($runSeeders) {
