@@ -2,6 +2,7 @@
 
 use App\Models\BakerySetting;
 use App\Services\DemoDataManager;
+use App\Support\AppVersion;
 use App\Support\Phone;
 use App\Support\PixKeyValidator;
 use Illuminate\Support\Str;
@@ -207,6 +208,7 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
             'pixCityPreview' => PixKeyValidator::previewCity($this->pix_city),
             'displayMenuName' => $displayMenuName,
             'formattedWhatsapp' => Phone::format($this->whatsapp),
+            'appVersionLabel' => AppVersion::label(),
         ];
     }
 };
@@ -435,6 +437,10 @@ new #[Layout('layouts::app')] #[Title('Configurações da confeitaria')] class e
                     </a>
                 </div>
             </section>
+
+            <p class="px-1 text-center text-xs font-medium text-bakery-muted tabular-nums">
+                Versão do Confeita: {{ $appVersionLabel }}
+            </p>
         </div>
     </div>
 </div>

@@ -1,9 +1,18 @@
 <?php
 
 use App\Models\User;
+use App\Support\AppVersion;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+
+Route::get('/sw-app.js', function () {
+    return response()
+        ->view('pwa.sw', ['cacheName' => AppVersion::cacheKey()])
+        ->header('Content-Type', 'application/javascript; charset=utf-8')
+        ->header('Cache-Control', 'no-cache, no-store, must-revalidate')
+        ->header('Service-Worker-Allowed', '/');
+})->name('pwa.sw');
 
 Route::get('/', function () {
     if (User::query()->doesntExist()) {
